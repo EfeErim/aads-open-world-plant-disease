@@ -11,9 +11,11 @@ import torch
 from src.router import sam3_runtime
 from src.router.runtime_surface import RouterRequestOptions
 
-_SUPPORTED_TRANSFORMERS_MIN = (5, 1, 0)
-_SUPPORTED_TRANSFORMERS_MAX_EXCLUSIVE = (5, 2, 0)
-_SUPPORTED_TRANSFORMERS_RANGE = ">=5.1.0,<5.2.0"
+# Mirrors the `transformers~=5.22.1` pin in requirements.txt; a test keeps the two in step.
+_PINNED_TRANSFORMERS = "transformers~=5.22.1"
+_SUPPORTED_TRANSFORMERS_MIN = (5, 22, 1)
+_SUPPORTED_TRANSFORMERS_MAX_EXCLUSIVE = (5, 23, 0)
+_SUPPORTED_TRANSFORMERS_RANGE = ">=5.22.1,<5.23.0"
 
 
 def _parse_transformers_version(version: str) -> tuple[int, int, int]:
@@ -44,9 +46,9 @@ def check_vlm_dependencies(
         parsed_version = _parse_transformers_version(version)
         if not (_SUPPORTED_TRANSFORMERS_MIN <= parsed_version < _SUPPORTED_TRANSFORMERS_MAX_EXCLUSIVE):
             result["transformers_warning"] = (
-                f"transformers {version} is outside the repo's validated range {_SUPPORTED_TRANSFORMERS_RANGE}. "
-                "DINOv3 landed in Transformers 4.56.0+, but the maintained baseline is the latest validated 5.1.x "
-                "line for the repo's DINOv3 + SAM3 surface. Install: !pip install 'transformers~=5.1.0'"
+                f"transformers {version} is outside the range pinned in requirements.txt "
+                f"({_SUPPORTED_TRANSFORMERS_RANGE}). DINOv3 needs 4.56.0 or newer; other versions are untested "
+                f"here. Install: !pip install '{_PINNED_TRANSFORMERS}'"
             )
     except (ImportError, AttributeError, TypeError, ValueError) as exc:
         result["transformers_warning"] = f"Could not check transformers version: {exc}"

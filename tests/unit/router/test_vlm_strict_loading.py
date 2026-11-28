@@ -1,8 +1,10 @@
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 import torch
 
+from src.router import vlm_stages
 from src.router.router_pipeline import RouterPipeline
 from src.router.vlm_stages import check_vlm_dependencies
 
@@ -23,26 +25,33 @@ def _fake_import(transformers_version, *, open_clip_available=True):
 def test_check_vlm_dependencies_reports_old_transformers_and_missing_optional():
     diagnostics = check_vlm_dependencies(import_module=_fake_import('4.40.0', open_clip_available=False))
 
-    assert "outside the repo's validated range" in diagnostics['transformers_warning']
-    assert '5.1.0' in diagnostics['transformers_warning']
+    assert "outside the range pinned in requirements.txt" in diagnostics['transformers_warning']
+    assert "transformers~=5.22.1" in diagnostics['transformers_warning']
     assert diagnostics['missing_deps'] == ['open-clip-torch']
     assert diagnostics['install_command'] == '!pip install open-clip-torch'
 
 
-def test_check_vlm_dependencies_ok_path():
-    diagnostics = check_vlm_dependencies(import_module=_fake_import('5.1.0'))
+@pytest.mark.parametrize('version', ['5.22.1', '5.22.4'])
+def test_check_vlm_dependencies_ok_path(version):
+    diagnostics = check_vlm_dependencies(import_module=_fake_import(version))
 
     assert diagnostics['transformers_warning'] is None
     assert diagnostics['missing_deps'] == []
     assert diagnostics['install_command'] is None
 
 
-@pytest.mark.parametrize('version', ['5.2.0', '6.0.0'])
-def test_check_vlm_dependencies_warns_outside_validated_range(version):
+@pytest.mark.parametrize('version', ['5.1.0', '5.22.0', '5.23.0', '6.0.0'])
+def test_check_vlm_dependencies_warns_outside_the_pinned_range(version):
     diagnostics = check_vlm_dependencies(import_module=_fake_import(version))
 
-    assert "outside the repo's validated range" in diagnostics['transformers_warning']
-    assert '5.1.0' in diagnostics['transformers_warning']
+    assert "outside the range pinned in requirements.txt" in diagnostics['transformers_warning']
+
+
+def test_supported_transformers_range_matches_the_requirements_pin():
+    requirements = Path(__file__).resolve().parents[3] / "requirements.txt"
+    pins = [line.strip() for line in requirements.read_text(encoding="utf-8").splitlines()]
+
+    assert vlm_stages._PINNED_TRANSFORMERS in pins
 
 
 class _FakeProcessor:
