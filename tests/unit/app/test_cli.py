@@ -2,6 +2,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 import src.app.cli as cli
 
 
@@ -190,3 +192,31 @@ def test_cli_training_dispatches_workflow(monkeypatch, capsys, tmp_path: Path):
         "crop_name": "tomato",
         "status": "completed",
     }
+
+
+def test_cli_inference_reports_an_unreadable_image_as_invalid_input(monkeypatch, capsys, tmp_path: Path):
+    import src.workflows.inference as inference_module
+
+    def _no_workflow(**_kwargs):
+        raise AssertionError("the workflow must not load for an unreadable image")
+
+    not_an_image = tmp_path / "leaf.png"
+    not_an_image.write_bytes(b"not an image")
+    monkeypatch.setattr(inference_module, "InferenceWorkflow", _no_workflow)
+    monkeypatch.setattr(sys, "argv", ["cli", "inference", str(not_an_image), "--device", "cpu"])
+
+    exit_code = cli.main()
+
+    payload = json.loads(capsys.readouterr().out)
+    assert exit_code == 1
+    assert (payload["status"], payload["reason_code"]) == ("invalid_input", "input_unreadable")
+
+
+@pytest.mark.parametrize("device", ["tpu", "cuda:", "gpu0"])
+def test_cli_rejects_an_unknown_device(monkeypatch, device):
+    monkeypatch.setattr(sys, "argv", ["cli", "inference", "leaf.png", "--device", device])
+
+    with pytest.raises(SystemExit) as exit_info:
+        cli.main()
+
+    assert exit_info.value.code == 2

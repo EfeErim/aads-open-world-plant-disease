@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
+
+_DEVICE = re.compile(r"cpu|mps|cuda(:\d+)?")
+
+
+def _device(value: str) -> str:
+    if not _DEVICE.fullmatch(value):
+        raise argparse.ArgumentTypeError(f"expected cpu, mps, cuda or cuda:N, got {value!r}")
+    return value
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -21,7 +30,7 @@ def _build_parser() -> argparse.ArgumentParser:
     inference.add_argument("--part", dest="part_hint")
     inference.add_argument("--trust-crop-hint", action="store_true")
     inference.add_argument("--adapter-root", type=Path)
-    inference.add_argument("--device", default="cuda")
+    inference.add_argument("--device", type=_device, default="cuda")
 
     training = subparsers.add_parser("training", help="Run continual adapter training")
     training.add_argument("crop", help="Crop name")
@@ -29,7 +38,7 @@ def _build_parser() -> argparse.ArgumentParser:
     training.add_argument("data_dir", type=Path, help="Runtime dataset root")
     training.add_argument("output_dir", type=Path, help="Output directory for adapter assets")
     training.add_argument("--config-env", default="colab")
-    training.add_argument("--device", default="cuda")
+    training.add_argument("--device", type=_device, default="cuda")
     training.add_argument("--num-epochs", type=int)
     training.add_argument("--num-workers", type=int)
     training.add_argument("--validation-every-n-epochs", type=int)
@@ -43,6 +52,15 @@ def main() -> int:
 
     workflow: Any
     if args.command == "inference":
+        try:
+            image = Image.open(args.image).convert("RGB")
+        except (OSError, UnidentifiedImageError) as exc:
+            from src.pipeline.inference_payloads import build_invalid_input_result
+
+            invalid = build_invalid_input_result(message=f"Input image is unreadable or invalid: {exc}")
+            print(json.dumps(invalid.to_dict(), indent=2))
+            return 1
+
         from src.workflows.inference import InferenceWorkflow
 
         workflow = InferenceWorkflow(
@@ -50,7 +68,6 @@ def main() -> int:
             device=args.device,
             adapter_root=args.adapter_root,
         )
-        image = Image.open(args.image).convert("RGB")
         result = workflow.predict(
             image,
             crop_hint=args.crop_hint,
