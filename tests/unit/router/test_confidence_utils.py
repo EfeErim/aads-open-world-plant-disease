@@ -59,3 +59,25 @@ def test_build_open_set_rejection_reasons_reports_unknown_confidence_and_margin(
         "unknown_confidence (0.4600) >= confidence (0.4100)",
         "margin (0.0300) < threshold (0.0500)",
     ]
+
+
+def test_open_set_gate_accepts_values_exactly_at_the_thresholds():
+    # 0.75 - 0.5 is exactly 0.25 in binary floating point.
+    reasons = build_open_set_rejection_reasons(
+        label="tomato",
+        confidence=0.75,
+        second_confidence=0.5,
+        unknown_confidence=0.1,
+        min_confidence=0.75,
+        margin_threshold=0.25,
+    )
+    assert reasons == []
+    below = build_open_set_rejection_reasons(
+        label="tomato",
+        confidence=0.75,
+        second_confidence=0.5,
+        unknown_confidence=0.1,
+        min_confidence=0.76,
+        margin_threshold=0.26,
+    )
+    assert len(below) == 2

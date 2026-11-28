@@ -248,6 +248,53 @@ def test_reconciler_uses_manifest_exact_class_rescue_when_calibration_policy_mis
     assert decision.min_negative_gap == 0.0
 
 
+def test_manifest_class_rescue_accepts_a_margin_equal_to_its_floor(monkeypatch, tmp_path: Path):
+    query_image = tmp_path / "query.png"
+    _write_image(query_image, (20, 90, 40))
+
+    def fake_nearest_target(_image_path, _prototype_payload):
+        return PrototypeMatch(
+            target_id="tomato__leaf",
+            crop="tomato",
+            part="leaf",
+            similarity=0.64,
+            distance=0.56,
+            margin=0.02,
+            class_label="bacterial_spot_leaf",
+            prototype_level="class",
+            hard_negative_target_id="tomato__leaf",
+            hard_negative_similarity=0.64,
+            hard_negative_gap=0.0,
+        )
+
+    monkeypatch.setattr(prototype_reconciler, "nearest_target", fake_nearest_target)
+
+    decision = reconcile_router_handoff(
+        image_path=query_image,
+        router_crop="potato",
+        router_part="leaf",
+        router_status="unknown_crop",
+        prototype_payload={},
+        registry_payload={"targets": [{"target_id": "tomato__leaf", "crop_canonical_name": "tomato"}]},
+        min_similarity=0.2,
+        min_margin=0.03,
+        min_negative_gap=0.06,
+        target_policies={
+            "__requires_selected_policy__": True,
+            "tomato__leaf": {
+                "status": "no_eligible_policy",
+                "selected_policy": None,
+            },
+        },
+        expected_class_label="bacterial_spot_leaf",
+    )
+
+    assert decision.decision == "use_prototype"
+    assert decision.reason == "prototype_overrode_untrusted_router_handoff"
+    assert decision.min_margin == 0.02
+    assert decision.min_negative_gap == 0.0
+
+
 def test_reconciler_blocks_below_calibrated_untrusted_margin_floor(monkeypatch, tmp_path: Path):
     query_image = tmp_path / "query.png"
     _write_image(query_image, (190, 30, 30))
@@ -325,3 +372,57 @@ def test_taxonomy_relation_detects_same_family(tmp_path: Path):
     taxonomy = {entry["target_id"]: entry for entry in registry_payload["targets"]}
 
     assert taxonomy_relation("strawberry", "apricot__leaf", taxonomy) == "same_family"
+
+
+def _calibrated_rescue_decision(monkeypatch, tmp_path: Path, margin: float):
+    query_image = tmp_path / "query.png"
+    _write_image(query_image, (20, 90, 40))
+
+    def fake_nearest_target(_image_path, _prototype_payload):
+        return PrototypeMatch(
+            target_id="tomato__leaf",
+            crop="tomato",
+            part="leaf",
+            similarity=0.64,
+            distance=0.56,
+            margin=margin,
+            class_label="bacterial_spot_leaf",
+            prototype_level="class",
+        )
+
+    monkeypatch.setattr(prototype_reconciler, "nearest_target", fake_nearest_target)
+    return reconcile_router_handoff(
+        image_path=query_image,
+        router_crop="potato",
+        router_part="leaf",
+        router_status="unknown_crop",
+        prototype_payload={},
+        registry_payload={"targets": [{"target_id": "tomato__leaf", "crop_canonical_name": "tomato"}]},
+        min_similarity=0.2,
+        min_margin=0.03,
+        min_negative_gap=0.0,
+        target_policies={
+            "tomato__leaf": {
+                "class_policies": {
+                    "bacterial_spot_leaf": {
+                        "exact_class_rescue_policy": {
+                            "allow_expected_class_rescue": True,
+                            "min_similarity": 0.2,
+                            "min_margin": 0.05,
+                            "min_negative_gap": 0.0,
+                        }
+                    }
+                }
+            }
+        },
+        expected_class_label="bacterial_spot_leaf",
+    )
+
+
+def test_calibrated_class_rescue_accepts_a_margin_equal_to_its_floor(monkeypatch, tmp_path: Path):
+    at_floor = _calibrated_rescue_decision(monkeypatch, tmp_path, margin=0.05)
+    below_floor = _calibrated_rescue_decision(monkeypatch, tmp_path, margin=0.04)
+
+    # At its floor the calibrated policy applies; just below it the manifest rescue (floor 0.02) does.
+    assert (at_floor.decision, at_floor.min_margin) == ("use_prototype", 0.05)
+    assert (below_floor.decision, below_floor.min_margin) == ("use_prototype", 0.02)

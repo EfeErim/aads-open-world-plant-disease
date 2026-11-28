@@ -683,3 +683,41 @@ def test_adapter_cache_keeps_only_the_most_recent_adapters(monkeypatch, tmp_path
     runtime.load_adapter("grape", part_name="leaf")
     assert built[-1] == "grape"
     assert list(runtime.adapters) == ["apricot::leaf", "grape::leaf"]
+
+
+def test_router_handoff_at_exactly_the_gate_values_is_accepted(monkeypatch, tmp_path):
+    adapter_root = tmp_path / "models"
+    _write_adapter_meta(adapter_root, "tomato")
+    runtime = RouterAdapterRuntime(
+        config={
+            "router": {"crop_mapping": {"tomato": {"parts": ["leaf"]}}, "vlm": {"enabled": True}},
+            "training": {"continual": {"ood": {"threshold_factor": 2.0}}},
+            "ood": {"threshold_factor": 2.0},
+            "inference": {
+                "adapter_root": str(adapter_root),
+                "target_size": 224,
+                "router_min_confidence": 0.75,
+                "router_min_margin": 0.25,
+            },
+        },
+        device="cpu",
+        adapter_root=adapter_root,
+    )
+
+    class BoundaryRouter(FakeRouter):
+        # Both values are exact in binary floating point, so the margin is exactly 0.25.
+        def analyze_image(self, image):
+            return {
+                "detections": [
+                    {"crop": "tomato", "part": "leaf", "crop_confidence": 0.75},
+                    {"crop": "potato", "part": "leaf", "crop_confidence": 0.5},
+                ]
+            }
+
+    monkeypatch.setattr(runtime, "_build_router", lambda: BoundaryRouter())
+    monkeypatch.setattr(runtime, "_build_adapter", lambda crop_name: FakeAdapter(crop_name, device="cpu"))
+
+    result = runtime.predict(Image.new("RGB", (32, 32), color="green"))
+
+    assert result["status"] == "success"
+    assert result["crop"] == "tomato"
