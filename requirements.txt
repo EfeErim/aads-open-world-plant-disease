@@ -6,7 +6,6 @@ peft~=0.21.2
 accelerate~=1.15.0
 numpy>=2.4.6
 Pillow>=13.0.0
-opencv-python>=5.0.0.93
 scikit-learn>=1.9.1
 matplotlib>=3.11.2
 huggingface-hub~=2.4.0

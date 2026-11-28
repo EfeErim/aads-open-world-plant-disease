@@ -6,9 +6,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import cv2
 import torch
-from PIL import Image
+from PIL import Image, ImageOps
 from torch.utils.data import Dataset
 
 from .ood_splits import infer_ood_slice
@@ -252,11 +251,10 @@ class CropDataset(Dataset):
 
     @staticmethod
     def _decode_image(img_path: Path) -> Image.Image:
-        raw = cv2.imread(str(img_path))
-        if raw is None:
-            raise ValueError(f"Failed to load image: {img_path}")
-        rgb = cv2.cvtColor(raw, cv2.COLOR_BGR2RGB)
-        return Image.fromarray(rgb)
+        # Pixel-identical to the earlier cv2.imread decode for 8-bit JPEG, PNG and WebP, EXIF
+        # orientation included; 16-bit images differ (PIL clips where OpenCV scaled).
+        with Image.open(img_path) as image:
+            return ImageOps.exif_transpose(image).convert("RGB")
 
     @staticmethod
     def _verify_image_file(img_path: Path) -> None:

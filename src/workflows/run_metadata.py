@@ -58,7 +58,6 @@ def collect_package_versions() -> Dict[str, str]:
         "huggingface-hub",
         "numpy",
         "scikit-learn",
-        "opencv-python",
         "Pillow",
     ):
         try:
