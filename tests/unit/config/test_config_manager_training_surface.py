@@ -1,6 +1,7 @@
 import pytest
 
 from aads.core.config_manager import CURRENT_CONFIG_SCHEMA_VERSION, ConfigurationManager
+from aads.training.config import ContinualSDLoRAConfig
 from aads.training.services.config_surface import extract_continual_training_config
 
 
@@ -59,6 +60,28 @@ def test_extract_continual_training_config_normalizes_root_shape():
     assert root_normalized["data"]["augmix_severity"] == 3
     assert root_normalized["data"]["allow_under_min_training"] is False
     assert root_normalized["class_balance"]["allow_sampler_and_loss_rebalance"] is False
+
+
+@pytest.mark.parametrize(
+    ("block", "expected_metric", "expected_mode"),
+    [
+        ({}, "val_loss", "min"),
+        ({"early_stopping": {"metric": "macro_f1"}}, "macro_f1", "max"),
+        ({"evaluation": {"best_metric": "macro_f1"}}, "macro_f1", "max"),
+        ({"early_stopping": {"metric": "generalization_gap"}}, "generalization_gap", "min"),
+        ({"early_stopping": {"metric": "macro_f1", "mode": "min"}}, "macro_f1", "min"),
+    ],
+)
+def test_early_stopping_mode_follows_the_metric_unless_given(block, expected_metric, expected_mode):
+    normalized = extract_continual_training_config({"training": {"continual": block}})
+
+    assert normalized["early_stopping"]["metric"] == expected_metric
+    assert normalized["early_stopping"]["mode"] == expected_mode
+    assert normalized["evaluation"]["best_metric"] == expected_metric
+
+    config = ContinualSDLoRAConfig.from_training_config(block)
+    assert (config.early_stopping_metric, config.early_stopping_mode) == (expected_metric, expected_mode)
+    assert config.evaluation_best_metric == expected_metric
 
 
 def test_extract_continual_training_config_rejects_flat_noncanonical_shape():

@@ -111,15 +111,14 @@ def _build_default_continual_surface(*, model_name: str, device: Any) -> Dict[st
             "cache_size": 1000,
             "validate_images_on_init": False,
         },
+        # The early-stopping metric and mode and the best-checkpoint metric are left out on purpose:
+        # normalize_continual_training_config derives each from the others when it is not given.
         "early_stopping": {
             "enabled": True,
-            "metric": "val_loss",
-            "mode": "min",
             "patience": 5,
             "min_delta": 0.0,
         },
         "evaluation": {
-            "best_metric": "val_loss",
             "emit_ood_gate": True,
             "require_ood_for_gate": True,
             "ood_benchmark_min_classes": 3,
