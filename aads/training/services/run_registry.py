@@ -5,13 +5,18 @@ from __future__ import annotations
 import argparse
 import json
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from aads.shared.coercion import utc_now_iso
-from aads.shared.json_utils import read_json, write_json
-from aads.training.services.optimization import build_bayesian_recommendations, build_pareto_frontiers
+from aads.shared.json_utils import nested_dict, read_json, write_json
+from aads.training.services.optimization import (
+    OPTIMIZATION_PROFILE,
+    build_bayesian_recommendations,
+    build_pareto_frontiers,
+)
 from aads.training.services.traceability import (
     build_experiment_manifest,
     build_optimization_record,
@@ -22,7 +27,100 @@ JsonDict = dict[str, Any]
 
 REGISTRY_SCHEMA = "v1_training_run_registry"
 TRIAL_SCHEMA = "v1_training_registry_trial"
+LINEAGE_SCHEMA = "v1_artifact_lineage_report"
+PRIORITY_KEY = "artifact_root_priority"
+UNRANKED_PRIORITY = 99
 AUTOMATIC_WINS_FILENAME = "automatic_wins.md"
+MACRO_F1 = "classification.macro_f1"
+OOD_AUROC = "ood.ood_auroc"
+OOD_FPR = "ood.ood_false_positive_rate"
+
+
+def _text(payload: Mapping[str, Any], key: str) -> str:
+    """The value under ``key`` as a string; a missing, null or empty value is ""."""
+    return str(payload.get(key) or "")
+
+
+def _optional_text(payload: Mapping[str, Any], key: str) -> str | None:
+    """The value under ``key`` as a string, or None when the key is missing or null."""
+    value = payload.get(key)
+    return None if value is None else str(value)
+
+
+@dataclass(frozen=True)
+class RegistrySource:
+    """Where a trial record was found on disk."""
+
+    run_dir: str | None
+    artifact_root: str | None
+    artifact_root_priority: int
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> RegistrySource:
+        return cls(
+            run_dir=_optional_text(payload, "run_dir"),
+            artifact_root=_optional_text(payload, "artifact_root"),
+            artifact_root_priority=int(payload.get(PRIORITY_KEY, UNRANKED_PRIORITY)),
+        )
+
+    def to_dict(self) -> JsonDict:
+        return {
+            "run_dir": self.run_dir,
+            "artifact_root": self.artifact_root,
+            PRIORITY_KEY: self.artifact_root_priority,
+        }
+
+
+@dataclass(frozen=True)
+class RegistryTrial:
+    """A typed view of one registry trial record.
+
+    ``payload`` is the record exactly as it is written to ``trials.jsonl`` and handed to the
+    optimization module; the other fields are read from it once.
+    """
+
+    payload: JsonDict
+    source: RegistrySource
+    record_quality: str | None
+    run_id: str | None
+    run_label: str | None
+    created_at: str | None
+    adapter_export_path: str
+    comparability: JsonDict
+    status: JsonDict
+    objectives: JsonDict
+    objective_directions: JsonDict
+    parameters: JsonDict
+    manifest_artifacts: JsonDict
+    manifest_dataset_key: str | None
+
+    @classmethod
+    def from_payload(cls, payload: JsonDict) -> RegistryTrial:
+        manifest = nested_dict(payload, "experiment_manifest")
+        return cls(
+            payload=payload,
+            source=RegistrySource.from_payload(nested_dict(payload, "registry_source")),
+            record_quality=_optional_text(payload, "record_quality"),
+            run_id=_optional_text(payload, "run_id"),
+            run_label=_optional_text(payload, "run_label"),
+            created_at=_optional_text(payload, "created_at"),
+            adapter_export_path=_text(payload, "adapter_export_path"),
+            comparability=nested_dict(payload, "comparability"),
+            status=nested_dict(payload, "status"),
+            objectives=nested_dict(payload, "objectives"),
+            objective_directions=nested_dict(payload, "objective_directions"),
+            parameters=nested_dict(payload, "parameters"),
+            manifest_artifacts=nested_dict(manifest, "artifacts"),
+            manifest_dataset_key=_optional_text(manifest, "dataset_key"),
+        )
+
+    @property
+    def cohort_key(self) -> str:
+        return _text(self.comparability, "cohort_key")
+
+    @property
+    def sort_created_at(self) -> str:
+        return self.created_at or ""
 
 
 def discover_artifact_roots(runs_root: str | Path) -> list[Path]:
@@ -89,7 +187,7 @@ def _collect_summary_payload(artifact_root: Path, run_dir: Path) -> JsonDict:
     telemetry_summary = _read_json_if_exists(run_dir / "telemetry" / "summary.json", default={})
     checkpoint_summary = _read_json_if_exists(run_dir / "checkpoint_state" / "summary.json", default={})
     merged: JsonDict = {}
-    for payload in (telemetry_summary.get("run_overview", {}) if isinstance(telemetry_summary, dict) else {}, checkpoint_summary):
+    for payload in (nested_dict(telemetry_summary, "run_overview"), checkpoint_summary):
         if isinstance(payload, dict):
             merged.update({key: value for key, value in payload.items() if value not in (None, "", [], {})})
     return merged
@@ -109,21 +207,18 @@ def _build_backfilled_records(artifact_root: Path, run_dir: Path) -> tuple[JsonD
     summary = _collect_summary_payload(artifact_root, run_dir)
     run_context = _read_json_if_exists(artifact_root / "training" / "run_context.json", default={})
     production_readiness = _read_json_if_exists(artifact_root / "production_readiness.json", default={})
-    classification_split = ""
-    if isinstance(production_readiness, dict):
-        classification_evidence = production_readiness.get("classification_evidence", {})
-        if isinstance(classification_evidence, dict):
-            classification_split = str(classification_evidence.get("split_name", "") or "")
     authoritative_artifacts = load_authoritative_artifacts_from_root(
         artifact_root,
-        classification_split=classification_split,
+        classification_split=_text(nested_dict(production_readiness, "classification_evidence"), "split_name"),
     )
+    surface = _text(summary, "surface").strip() or None
+    created_at = _text(summary, "created_at") or _text(nested_dict(run_context), "created_at")
     manifest = build_experiment_manifest(
         summary_payload=summary,
         run_context_payload=run_context,
         artifact_root=artifact_root,
-        explicit_surface=(str(summary.get("surface", "") or "").strip() or None),
-        created_at=str(summary.get("created_at", "") or run_context.get("created_at", "") or ""),
+        explicit_surface=surface,
+        created_at=created_at,
         record_quality="backfilled",
     )
     optimization = build_optimization_record(
@@ -132,8 +227,8 @@ def _build_backfilled_records(artifact_root: Path, run_dir: Path) -> tuple[JsonD
         production_readiness_payload=production_readiness,
         authoritative_artifacts=authoritative_artifacts,
         artifact_root=artifact_root,
-        explicit_surface=(str(summary.get("surface", "") or "").strip() or None),
-        created_at=str(summary.get("created_at", "") or run_context.get("created_at", "") or ""),
+        explicit_surface=surface,
+        created_at=created_at,
         record_quality="backfilled",
     )
     return manifest, optimization
@@ -145,30 +240,28 @@ def _build_trial_record(
     run_dir: Path,
     experiment_manifest: JsonDict,
     optimization_record: JsonDict,
-) -> JsonDict:
+    record_quality: str,
+) -> RegistryTrial:
+    source = RegistrySource(
+        run_dir=str(run_dir),
+        artifact_root=str(artifact_root),
+        artifact_root_priority=_artifact_root_priority(artifact_root),
+    )
     record = dict(optimization_record)
     record["schema_version"] = TRIAL_SCHEMA
-    record["registry_source"] = {
-        "run_dir": str(run_dir),
-        "artifact_root": str(artifact_root),
-        "artifact_root_priority": _artifact_root_priority(artifact_root),
-    }
+    record["registry_source"] = source.to_dict()
     record["experiment_manifest"] = experiment_manifest
-    return record
+    record["record_quality"] = record_quality
+    return RegistryTrial.from_payload(record)
 
 
-def _trial_group_key(trial: JsonDict, run_dir: Path) -> tuple[str, str]:
-    run_id = str(trial.get("run_id", "") or "")
-    return (str(run_dir.name), run_id or str(trial.get("registry_source", {}).get("artifact_root", "")))
-
-
-def _choose_preferred_trial(left: JsonDict, right: JsonDict) -> JsonDict:
-    left_quality = str(left.get("record_quality", "") or "backfilled")
-    right_quality = str(right.get("record_quality", "") or "backfilled")
-    left_priority = int(left.get("registry_source", {}).get("artifact_root_priority", 99))
-    right_priority = int(right.get("registry_source", {}).get("artifact_root_priority", 99))
+def _choose_preferred_trial(left: RegistryTrial, right: RegistryTrial) -> RegistryTrial:
+    left_quality = left.record_quality or "backfilled"
+    right_quality = right.record_quality or "backfilled"
     if left_quality != right_quality:
         return left if left_quality == "canonical" else right
+    left_priority = left.source.artifact_root_priority
+    right_priority = right.source.artifact_root_priority
     if left_priority != right_priority:
         return left if left_priority < right_priority else right
     return left
@@ -176,7 +269,7 @@ def _choose_preferred_trial(left: JsonDict, right: JsonDict) -> JsonDict:
 
 def collect_trial_records(runs_root: str | Path) -> list[JsonDict]:
     root = Path(runs_root)
-    selected: dict[tuple[str, str], JsonDict] = {}
+    selected: dict[tuple[str, str], RegistryTrial] = {}
     for artifact_root in discover_artifact_roots(root):
         run_dir = _find_run_dir(artifact_root, root)
         manifest, optimization, quality = _load_traceability_record(artifact_root)
@@ -188,67 +281,58 @@ def collect_trial_records(runs_root: str | Path) -> list[JsonDict]:
             run_dir=run_dir,
             experiment_manifest=manifest,
             optimization_record=optimization,
+            record_quality=quality,
         )
-        trial["record_quality"] = quality
-        key = _trial_group_key(trial, run_dir)
-        if key in selected:
-            selected[key] = _choose_preferred_trial(selected[key], trial)
-        else:
-            selected[key] = trial
-    return sorted(
-        selected.values(),
-        key=lambda item: (
-            str(item.get("created_at", "") or ""),
-            str(item.get("run_id", "") or ""),
-        ),
-    )
+        key = (run_dir.name, trial.run_id or str(artifact_root))
+        current = selected.get(key)
+        selected[key] = trial if current is None else _choose_preferred_trial(current, trial)
+    ordered = sorted(selected.values(), key=lambda item: (item.sort_created_at, item.run_id or ""))
+    return [trial.payload for trial in ordered]
 
 
-def build_pareto_inputs(trials: Iterable[JsonDict]) -> JsonDict:
-    grouped: dict[str, list[JsonDict]] = defaultdict(list)
-    incomplete: list[JsonDict] = []
+def build_pareto_inputs(trials: Iterable[RegistryTrial]) -> JsonDict:
+    grouped: dict[str, list[RegistryTrial]] = defaultdict(list)
+    incomplete: list[RegistryTrial] = []
     for trial in trials:
-        cohort_key = str(trial.get("comparability", {}).get("cohort_key", "") or "")
-        if cohort_key:
-            grouped[cohort_key].append(trial)
+        if trial.cohort_key:
+            grouped[trial.cohort_key].append(trial)
         else:
             incomplete.append(trial)
     cohorts = []
     for cohort_key, cohort_trials in sorted(grouped.items(), key=lambda item: item[0]):
-        first = cohort_trials[0]
         cohorts.append(
             {
                 "cohort_key": cohort_key,
-                "comparability": dict(first.get("comparability", {})),
+                "comparability": dict(cohort_trials[0].comparability),
                 "run_count": len(cohort_trials),
                 "runs": [
                     {
-                        "run_id": trial.get("run_id"),
-                        "run_label": trial.get("run_label"),
-                        "created_at": trial.get("created_at"),
-                        "record_quality": trial.get("record_quality"),
-                        "status": dict(trial.get("status", {})),
-                        "objectives": dict(trial.get("objectives", {})),
-                        "objective_directions": dict(trial.get("objective_directions", {})),
-                        "parameters": dict(trial.get("parameters", {})),
-                        "artifact_root": trial.get("registry_source", {}).get("artifact_root"),
+                        "run_id": trial.run_id,
+                        "run_label": trial.run_label,
+                        "created_at": trial.created_at,
+                        "record_quality": trial.record_quality,
+                        "status": dict(trial.status),
+                        "objectives": dict(trial.objectives),
+                        "objective_directions": dict(trial.objective_directions),
+                        "parameters": dict(trial.parameters),
+                        "artifact_root": trial.source.artifact_root,
                     }
-                    for trial in sorted(cohort_trials, key=lambda item: str(item.get("created_at", "") or ""))
+                    for trial in sorted(cohort_trials, key=lambda item: item.sort_created_at)
                 ],
             }
         )
     return {
         "schema_version": REGISTRY_SCHEMA,
         "generated_at": utc_now_iso(),
-        "optimization_profile": "accuracy_plus_ood",
+        "optimization_profile": OPTIMIZATION_PROFILE,
         "cohort_count": len(cohorts),
         "cohorts": cohorts,
         "incomplete_trials": [
             {
-                "run_id": trial.get("run_id"),
-                "run_label": trial.get("run_label"),
-                "record_quality": trial.get("record_quality"),
-                "artifact_root": trial.get("registry_source", {}).get("artifact_root"),
+                "run_id": trial.run_id,
+                "run_label": trial.run_label,
+                "record_quality": trial.record_quality,
+                "artifact_root": trial.source.artifact_root,
             }
             for trial in incomplete
         ],
@@ -273,103 +357,210 @@ def _format_parameter_value(value: Any) -> str:
         return str(value or "n/a")
 
 
-def _winner_parameter_highlights(parameters: dict[str, Any]) -> list[tuple[str, str]]:
+def _set_value(parameters: Mapping[str, Any], key: str) -> Any:
+    """The parameter value, or None when it is missing, null or empty."""
+    value = parameters.get(key)
+    return None if value in (None, "") else value
+
+
+def _switch(parameters: Mapping[str, Any], key: str) -> bool | None:
+    """A recorded on/off parameter, or None when the run did not record it at all."""
+    return bool(parameters[key]) if key in parameters else None
+
+
+@dataclass(frozen=True)
+class WinnerParameters:
+    """The training parameters that the automatic-wins report highlights for a frontier run."""
+
+    label_smoothing: Any
+    energy_temperature_mode: str
+    energy_temperature: Any
+    react_enabled: bool | None
+    react_percentile: Any
+    augmentation_policy: str
+    randaugment_num_ops: Any
+    randaugment_magnitude: Any
+    augmix: tuple[tuple[str, Any], ...]
+    rebalance_enabled: bool | None
+    rebalance_objective: str
+    rebalance_sampler: str
+    rebalance_epochs: Any
+    rebalance_tau: Any
+    oe_enabled: bool | None
+    oe_target: str
+    oe_loss_weight: Any
+
+    @classmethod
+    def from_parameters(cls, parameters: Mapping[str, Any]) -> WinnerParameters:
+        return cls(
+            label_smoothing=_set_value(parameters, "training.optimization.label_smoothing"),
+            energy_temperature_mode=_text(parameters, "training.ood.energy_temperature_mode").strip(),
+            energy_temperature=_set_value(parameters, "training.ood.energy_temperature"),
+            react_enabled=_switch(parameters, "training.ood.react_enabled"),
+            react_percentile=_set_value(parameters, "training.ood.react_percentile"),
+            augmentation_policy=_text(parameters, "training.data.augmentation_policy").strip(),
+            randaugment_num_ops=_set_value(parameters, "training.data.randaugment_num_ops"),
+            randaugment_magnitude=_set_value(parameters, "training.data.randaugment_magnitude"),
+            augmix=tuple(
+                (label, _set_value(parameters, f"training.data.augmix_{label}"))
+                for label in ("severity", "width", "depth", "alpha")
+            ),
+            rebalance_enabled=_switch(parameters, "training.classifier_rebalance.enabled"),
+            rebalance_objective=_text(parameters, "training.classifier_rebalance.objective").strip(),
+            rebalance_sampler=_text(parameters, "training.classifier_rebalance.sampler").strip(),
+            rebalance_epochs=_set_value(parameters, "training.classifier_rebalance.epochs"),
+            rebalance_tau=_set_value(parameters, "training.classifier_rebalance.logit_adjustment_tau"),
+            oe_enabled=_switch(parameters, "training.ood.oe_enabled"),
+            oe_target=_text(parameters, "training.ood.oe_target").strip(),
+            oe_loss_weight=_set_value(parameters, "training.ood.oe_loss_weight"),
+        )
+
+
+def _with_details(label: str, details: list[str]) -> str:
+    return f"{label} ({', '.join(details)})" if details else label
+
+
+def _winner_parameter_highlights(parameters: WinnerParameters) -> list[tuple[str, str]]:
     highlights: list[tuple[str, str]] = []
 
-    label_smoothing = parameters.get("training.optimization.label_smoothing")
-    if label_smoothing not in (None, ""):
-        highlights.append(("label smoothing", _format_parameter_value(label_smoothing)))
+    if parameters.label_smoothing is not None:
+        highlights.append(("label smoothing", _format_parameter_value(parameters.label_smoothing)))
 
-    energy_temperature_mode = str(parameters.get("training.ood.energy_temperature_mode", "") or "").strip()
-    if energy_temperature_mode:
-        energy_detail = energy_temperature_mode
-        energy_temperature = parameters.get("training.ood.energy_temperature")
-        if energy_temperature_mode == "fixed" and energy_temperature not in (None, ""):
-            energy_detail = f"{energy_temperature_mode} ({_format_parameter_value(energy_temperature)})"
+    if parameters.energy_temperature_mode:
+        energy_detail = parameters.energy_temperature_mode
+        if energy_detail == "fixed" and parameters.energy_temperature is not None:
+            energy_detail = f"{energy_detail} ({_format_parameter_value(parameters.energy_temperature)})"
         highlights.append(("energy temperature", energy_detail))
 
-    if "training.ood.react_enabled" in parameters:
+    if parameters.react_enabled is not None:
         react_detail = "off"
-        if bool(parameters.get("training.ood.react_enabled")):
+        if parameters.react_enabled:
             react_detail = "on"
-            react_percentile = parameters.get("training.ood.react_percentile")
-            if react_percentile not in (None, ""):
-                react_detail = f"{react_detail} (percentile {_format_parameter_value(react_percentile)})"
+            if parameters.react_percentile is not None:
+                react_detail = f"on (percentile {_format_parameter_value(parameters.react_percentile)})"
         highlights.append(("ReAct", react_detail))
 
-    augmentation_policy = str(parameters.get("training.data.augmentation_policy", "") or "").strip()
-    if augmentation_policy:
-        augmentation_detail = augmentation_policy
-        if augmentation_policy == "randaugment":
+    if parameters.augmentation_policy:
+        augmentation_detail = parameters.augmentation_policy
+        if augmentation_detail == "randaugment":
             randaugment_parts = []
-            if parameters.get("training.data.randaugment_num_ops") not in (None, ""):
-                randaugment_parts.append(f"ops {_format_parameter_value(parameters.get('training.data.randaugment_num_ops'))}")
-            if parameters.get("training.data.randaugment_magnitude") not in (None, ""):
-                randaugment_parts.append(
-                    f"magnitude {_format_parameter_value(parameters.get('training.data.randaugment_magnitude'))}"
-                )
-            if randaugment_parts:
-                augmentation_detail = f"{augmentation_policy} ({', '.join(randaugment_parts)})"
-        elif augmentation_policy == "augmix":
-            augmix_parts = []
-            for key, label in (
-                ("training.data.augmix_severity", "severity"),
-                ("training.data.augmix_width", "width"),
-                ("training.data.augmix_depth", "depth"),
-                ("training.data.augmix_alpha", "alpha"),
-            ):
-                value = parameters.get(key)
-                if value not in (None, ""):
-                    augmix_parts.append(f"{label} {_format_parameter_value(value)}")
-            if augmix_parts:
-                augmentation_detail = f"{augmentation_policy} ({', '.join(augmix_parts)})"
+            if parameters.randaugment_num_ops is not None:
+                randaugment_parts.append(f"ops {_format_parameter_value(parameters.randaugment_num_ops)}")
+            if parameters.randaugment_magnitude is not None:
+                randaugment_parts.append(f"magnitude {_format_parameter_value(parameters.randaugment_magnitude)}")
+            augmentation_detail = _with_details(augmentation_detail, randaugment_parts)
+        elif augmentation_detail == "augmix":
+            augmix_parts = [
+                f"{label} {_format_parameter_value(value)}" for label, value in parameters.augmix if value is not None
+            ]
+            augmentation_detail = _with_details(augmentation_detail, augmix_parts)
         highlights.append(("augmentation", augmentation_detail))
 
-    if "training.classifier_rebalance.enabled" in parameters:
+    if parameters.rebalance_enabled is not None:
         rebalance_detail = "off"
-        if bool(parameters.get("training.classifier_rebalance.enabled")):
+        if parameters.rebalance_enabled:
             rebalance_parts = []
-            objective = str(parameters.get("training.classifier_rebalance.objective", "") or "").strip()
-            sampler = str(parameters.get("training.classifier_rebalance.sampler", "") or "").strip()
-            epochs = parameters.get("training.classifier_rebalance.epochs")
-            tau = parameters.get("training.classifier_rebalance.logit_adjustment_tau")
-            if objective:
-                rebalance_parts.append(objective)
-            if sampler:
-                rebalance_parts.append(f"sampler {sampler}")
-            if epochs not in (None, ""):
-                rebalance_parts.append(f"epochs {_format_parameter_value(epochs)}")
-            if tau not in (None, ""):
-                rebalance_parts.append(f"tau {_format_parameter_value(tau)}")
-            rebalance_detail = "on"
-            if rebalance_parts:
-                rebalance_detail = f"{rebalance_detail} ({', '.join(rebalance_parts)})"
+            if parameters.rebalance_objective:
+                rebalance_parts.append(parameters.rebalance_objective)
+            if parameters.rebalance_sampler:
+                rebalance_parts.append(f"sampler {parameters.rebalance_sampler}")
+            if parameters.rebalance_epochs is not None:
+                rebalance_parts.append(f"epochs {_format_parameter_value(parameters.rebalance_epochs)}")
+            if parameters.rebalance_tau is not None:
+                rebalance_parts.append(f"tau {_format_parameter_value(parameters.rebalance_tau)}")
+            rebalance_detail = _with_details("on", rebalance_parts)
         highlights.append(("classifier rebalance", rebalance_detail))
 
-    if "training.ood.oe_enabled" in parameters:
+    if parameters.oe_enabled is not None:
         oe_detail = "off"
-        if bool(parameters.get("training.ood.oe_enabled")):
+        if parameters.oe_enabled:
             oe_parts = []
-            oe_target = str(parameters.get("training.ood.oe_target", "") or "").strip()
-            oe_loss_weight = parameters.get("training.ood.oe_loss_weight")
-            if oe_target:
-                oe_parts.append(oe_target)
-            if oe_loss_weight not in (None, ""):
-                oe_parts.append(f"weight {_format_parameter_value(oe_loss_weight)}")
-            oe_detail = "on"
-            if oe_parts:
-                oe_detail = f"{oe_detail} ({', '.join(oe_parts)})"
+            if parameters.oe_target:
+                oe_parts.append(parameters.oe_target)
+            if parameters.oe_loss_weight is not None:
+                oe_parts.append(f"weight {_format_parameter_value(parameters.oe_loss_weight)}")
+            oe_detail = _with_details("on", oe_parts)
         highlights.append(("OE", oe_detail))
 
     return highlights
 
 
-def _render_automatic_wins_markdown(
-    *,
-    latest_registry: JsonDict,
-    pareto_frontiers: JsonDict,
-) -> str:
-    generated_at = str(latest_registry.get("generated_at", "") or "")
+@dataclass(frozen=True)
+class FrontierRun:
+    run_id: str
+    artifact_root: str
+    readiness_status: str
+    macro_f1: Any
+    ood_auroc: Any
+    ood_false_positive_rate: Any
+    parameters: WinnerParameters
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> FrontierRun:
+        objectives = nested_dict(payload, "objectives")
+        return cls(
+            run_id=_text(payload, "run_id"),
+            artifact_root=_text(payload, "artifact_root"),
+            readiness_status=_text(nested_dict(payload, "status"), "readiness_status"),
+            macro_f1=objectives.get(MACRO_F1),
+            ood_auroc=objectives.get(OOD_AUROC),
+            ood_false_positive_rate=objectives.get(OOD_FPR),
+            parameters=WinnerParameters.from_parameters(nested_dict(payload, "parameters")),
+        )
+
+
+@dataclass(frozen=True)
+class ExcludedRun:
+    run_id: str
+    reason: str
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> ExcludedRun:
+        return cls(run_id=_text(payload, "run_id"), reason=_text(payload, "reason"))
+
+
+@dataclass(frozen=True)
+class FrontierCohort:
+    """One cohort of ``build_pareto_frontiers`` output, as the automatic-wins report reads it."""
+
+    cohort_key: str
+    crop_name: str
+    part_name: str
+    eligible_run_count: int
+    excluded_run_count: int
+    frontier_count: int
+    frontier_runs: tuple[FrontierRun, ...]
+    excluded_runs: tuple[ExcludedRun, ...]
+
+    @classmethod
+    def from_payload(cls, payload: Mapping[str, Any]) -> FrontierCohort:
+        comparability = nested_dict(payload, "comparability")
+        return cls(
+            cohort_key=_text(payload, "cohort_key"),
+            crop_name=_text(comparability, "crop_name") or "unknown",
+            part_name=_text(comparability, "part_name") or "unspecified",
+            eligible_run_count=int(payload["eligible_run_count"]),
+            excluded_run_count=int(payload["excluded_run_count"]),
+            frontier_count=int(payload["frontier_count"]),
+            frontier_runs=tuple(
+                FrontierRun.from_payload(run) for run in payload["frontier_runs"] if isinstance(run, Mapping)
+            ),
+            excluded_runs=tuple(
+                ExcludedRun.from_payload(run) for run in payload["excluded_runs"] if isinstance(run, Mapping)
+            ),
+        )
+
+
+@dataclass(frozen=True)
+class RegistryCounts:
+    generated_at: str
+    trial_count: int
+    cohort_count: int
+    canonical_count: int
+    backfilled_count: int
+
+
+def _render_automatic_wins_markdown(*, counts: RegistryCounts, cohorts: list[FrontierCohort]) -> str:
     lines: list[str] = [
         "# Automatic Wins",
         "",
@@ -377,78 +568,60 @@ def _render_automatic_wins_markdown(
         "",
         "## Registry Snapshot",
         "",
-        f"- Generated at: `{generated_at}`",
-        f"- Optimization profile: `{latest_registry.get('optimization_profile', '')}`",
-        f"- Indexed trials: `{latest_registry.get('trial_count', 0)}`",
-        f"- Comparable cohorts: `{latest_registry.get('cohort_count', 0)}`",
-        f"- Canonical records: `{latest_registry.get('canonical_count', 0)}`",
-        f"- Backfilled records: `{latest_registry.get('backfilled_count', 0)}`",
+        f"- Generated at: `{counts.generated_at}`",
+        f"- Optimization profile: `{OPTIMIZATION_PROFILE}`",
+        f"- Indexed trials: `{counts.trial_count}`",
+        f"- Comparable cohorts: `{counts.cohort_count}`",
+        f"- Canonical records: `{counts.canonical_count}`",
+        f"- Backfilled records: `{counts.backfilled_count}`",
         "",
         "## Cohort Winners",
         "",
     ]
 
-    cohorts = list(pareto_frontiers.get("cohorts", []) or [])
     if not cohorts:
         lines.append("No comparable cohorts were indexed.")
         lines.append("")
         return "\n".join(lines)
 
     for cohort in cohorts:
-        if not isinstance(cohort, dict):
-            continue
-        comparability = dict(cohort.get("comparability", {})) if isinstance(cohort.get("comparability"), dict) else {}
-        crop_name = str(comparability.get("crop_name", "") or "unknown")
-        part_name = str(comparability.get("part_name", "") or "unspecified")
-        cohort_key = str(cohort.get("cohort_key", "") or "")
-        frontier_runs = list(cohort.get("frontier_runs", []) or [])
-        excluded_runs = list(cohort.get("excluded_runs", []) or [])
         lines.extend(
             [
-                f"### {crop_name} / {part_name}",
+                f"### {cohort.crop_name} / {cohort.part_name}",
                 "",
-                f"- Cohort key: `{cohort_key}`",
-                f"- Eligible runs: `{cohort.get('eligible_run_count', 0)}`",
-                f"- Excluded runs: `{cohort.get('excluded_run_count', 0)}`",
-                f"- Frontier wins: `{cohort.get('frontier_count', 0)}`",
+                f"- Cohort key: `{cohort.cohort_key}`",
+                f"- Eligible runs: `{cohort.eligible_run_count}`",
+                f"- Excluded runs: `{cohort.excluded_run_count}`",
+                f"- Frontier wins: `{cohort.frontier_count}`",
                 "",
             ]
         )
-        if frontier_runs:
+        if cohort.frontier_runs:
             lines.append("| Run ID | Macro F1 | OOD AUROC | OOD FPR | Readiness | Artifact Root |")
             lines.append("| --- | ---: | ---: | ---: | --- | --- |")
-            for run in frontier_runs:
-                if not isinstance(run, dict):
-                    continue
-                status = dict(run.get("status", {})) if isinstance(run.get("status"), dict) else {}
-                objectives = dict(run.get("objectives", {})) if isinstance(run.get("objectives"), dict) else {}
+            for run in cohort.frontier_runs:
                 lines.append(
                     "| "
                     + " | ".join(
                         [
-                            str(run.get("run_id", "") or ""),
-                            _format_metric(objectives.get("classification.macro_f1")),
-                            _format_metric(objectives.get("ood.ood_auroc")),
-                            _format_metric(objectives.get("ood.ood_false_positive_rate")),
-                            str(status.get("readiness_status", "") or ""),
-                            f"`{run.get('artifact_root', '') or ''}`",
+                            run.run_id,
+                            _format_metric(run.macro_f1),
+                            _format_metric(run.ood_auroc),
+                            _format_metric(run.ood_false_positive_rate),
+                            run.readiness_status,
+                            f"`{run.artifact_root}`",
                         ]
                     )
                     + " |"
                 )
             lines.append("")
             highlight_lines = []
-            for run in frontier_runs:
-                if not isinstance(run, dict):
-                    continue
-                parameters = dict(run.get("parameters", {})) if isinstance(run.get("parameters"), dict) else {}
-                highlights = _winner_parameter_highlights(parameters)
-                if not highlights:
-                    continue
-                highlight_lines.append(
-                    f"- `{str(run.get('run_id', '') or '')}`: "
-                    + "; ".join(f"{label} `{value}`" for label, value in highlights)
-                )
+            for run in cohort.frontier_runs:
+                highlights = _winner_parameter_highlights(run.parameters)
+                if highlights:
+                    highlight_lines.append(
+                        f"- `{run.run_id}`: " + "; ".join(f"{label} `{value}`" for label, value in highlights)
+                    )
             if highlight_lines:
                 lines.append("#### Winner Config Highlights")
                 lines.append("")
@@ -456,94 +629,107 @@ def _render_automatic_wins_markdown(
                 lines.append("")
         else:
             lines.append("No eligible Pareto-frontier wins were found for this cohort.")
-            if excluded_runs:
+            if cohort.excluded_runs:
                 lines.append("")
                 lines.append("| Excluded Run ID | Reason |")
                 lines.append("| --- | --- |")
-                for run in excluded_runs:
-                    if not isinstance(run, dict):
-                        continue
-                    lines.append(
-                        f"| {str(run.get('run_id', '') or '')} | {str(run.get('reason', '') or '')} |"
-                    )
-                lines.append("")
-            else:
-                lines.append("")
+                for excluded in cohort.excluded_runs:
+                    lines.append(f"| {excluded.run_id} | {excluded.reason} |")
+            lines.append("")
 
     return "\n".join(lines)
 
 
-def _build_lineage_report(trials: list[JsonDict]) -> JsonDict:
-    adapters: list[JsonDict] = []
-    for trial in trials:
-        registry_source = dict(trial.get("registry_source", {})) if isinstance(trial.get("registry_source"), dict) else {}
-        manifest = dict(trial.get("experiment_manifest", {})) if isinstance(trial.get("experiment_manifest"), dict) else {}
-        comparability = dict(trial.get("comparability", {})) if isinstance(trial.get("comparability"), dict) else {}
-        status = dict(trial.get("status", {})) if isinstance(trial.get("status"), dict) else {}
-        artifacts = manifest.get("artifacts", {}) if isinstance(manifest.get("artifacts"), dict) else {}
-        adapter_export_path = (
-            artifacts.get("adapter_export_path")
-            or artifacts.get("adapter_dir")
-            or trial.get("adapter_export_path")
-            or ""
+@dataclass(frozen=True)
+class LineageRow:
+    """One adapter's path from training run to readiness evidence."""
+
+    run_id: str | None
+    crop_name: str | None
+    part_name: str | None
+    dataset_key: str | None
+    record_quality: str | None
+    artifact_root: str | None
+    adapter_export_path: str
+    readiness_status: str | None
+    readiness_evidence_path: str
+
+    @classmethod
+    def from_trial(cls, trial: RegistryTrial) -> LineageRow:
+        artifacts = trial.manifest_artifacts
+        return cls(
+            run_id=trial.run_id,
+            crop_name=_optional_text(trial.comparability, "crop_name"),
+            part_name=_optional_text(trial.comparability, "part_name"),
+            dataset_key=_optional_text(trial.comparability, "dataset_key") or trial.manifest_dataset_key,
+            record_quality=trial.record_quality,
+            artifact_root=trial.source.artifact_root,
+            adapter_export_path=(
+                _text(artifacts, "adapter_export_path")
+                or _text(artifacts, "adapter_dir")
+                or trial.adapter_export_path
+            ),
+            readiness_status=_optional_text(trial.status, "readiness_status"),
+            readiness_evidence_path=(
+                _text(artifacts, "production_readiness") or _text(artifacts, "production_readiness_json")
+            ),
         )
-        adapters.append(
-            {
-                "run_id": trial.get("run_id"),
-                "crop_name": comparability.get("crop_name"),
-                "part_name": comparability.get("part_name"),
-                "dataset_key": comparability.get("dataset_key") or manifest.get("dataset_key"),
-                "record_quality": trial.get("record_quality"),
-                "artifact_root": registry_source.get("artifact_root"),
-                "adapter_export_path": adapter_export_path,
-                "readiness_status": status.get("readiness_status"),
-                "readiness_evidence_path": artifacts.get("production_readiness") or artifacts.get("production_readiness_json") or "",
-            }
-        )
-    missing_lineage = [
-        item
-        for item in adapters
-        if not item.get("artifact_root") or not item.get("readiness_status")
-    ]
+
+    @property
+    def is_missing_lineage(self) -> bool:
+        return not self.artifact_root or not self.readiness_status
+
+    def to_dict(self) -> JsonDict:
+        return {
+            "run_id": self.run_id,
+            "crop_name": self.crop_name,
+            "part_name": self.part_name,
+            "dataset_key": self.dataset_key,
+            "record_quality": self.record_quality,
+            "artifact_root": self.artifact_root,
+            "adapter_export_path": self.adapter_export_path,
+            "readiness_status": self.readiness_status,
+            "readiness_evidence_path": self.readiness_evidence_path,
+        }
+
+
+def _lineage_report_payload(rows: list[LineageRow]) -> JsonDict:
     return {
-        "schema_version": "v1_artifact_lineage_report",
+        "schema_version": LINEAGE_SCHEMA,
         "generated_at": utc_now_iso(),
-        "adapter_count": len(adapters),
-        "missing_lineage_count": len(missing_lineage),
-        "adapters": adapters,
+        "adapter_count": len(rows),
+        "missing_lineage_count": sum(1 for row in rows if row.is_missing_lineage),
+        "adapters": [row.to_dict() for row in rows],
     }
 
 
-def _render_summary_dashboard(latest_registry: JsonDict, lineage_report: JsonDict) -> str:
+def _render_summary_dashboard(counts: RegistryCounts, rows: list[LineageRow]) -> str:
     lines = [
         "# Run Registry Dashboard",
         "",
-        f"- Generated at: `{latest_registry.get('generated_at', '')}`",
-        f"- Indexed trials: `{latest_registry.get('trial_count', 0)}`",
-        f"- Comparable cohorts: `{latest_registry.get('cohort_count', 0)}`",
-        f"- Adapter lineage rows: `{lineage_report.get('adapter_count', 0)}`",
-        f"- Missing lineage rows: `{lineage_report.get('missing_lineage_count', 0)}`",
+        f"- Generated at: `{counts.generated_at}`",
+        f"- Indexed trials: `{counts.trial_count}`",
+        f"- Comparable cohorts: `{counts.cohort_count}`",
+        f"- Adapter lineage rows: `{len(rows)}`",
+        f"- Missing lineage rows: `{sum(1 for row in rows if row.is_missing_lineage)}`",
         "",
         "## Adapters To Readiness",
         "",
         "| Run ID | Crop | Part | Readiness | Artifact Root |",
         "| --- | --- | --- | --- | --- |",
     ]
-    adapters = list(lineage_report.get("adapters", []) or [])
-    if not adapters:
+    if not rows:
         lines.append("| n/a | n/a | n/a | n/a | n/a |")
-    for adapter in adapters:
-        if not isinstance(adapter, dict):
-            continue
+    for row in rows:
         lines.append(
             "| "
             + " | ".join(
                 [
-                    str(adapter.get("run_id", "") or ""),
-                    str(adapter.get("crop_name", "") or ""),
-                    str(adapter.get("part_name", "") or ""),
-                    str(adapter.get("readiness_status", "") or ""),
-                    f"`{adapter.get('artifact_root', '') or ''}`",
+                    row.run_id or "",
+                    row.crop_name or "",
+                    row.part_name or "",
+                    row.readiness_status or "",
+                    f"`{row.artifact_root or ''}`",
                 ]
             )
             + " |"
@@ -564,72 +750,80 @@ def write_registry(
 ) -> JsonDict:
     root = Path(output_root)
     root.mkdir(parents=True, exist_ok=True)
-    materialized_trials = list(trials)
+    trial_payloads = list(trials)
+    registry_trials = [RegistryTrial.from_payload(payload) for payload in trial_payloads]
     trials_jsonl = root / "trials.jsonl"
     with trials_jsonl.open("w", encoding="utf-8") as handle:
-        for trial in materialized_trials:
-            handle.write(json.dumps(trial, ensure_ascii=False))
+        for payload in trial_payloads:
+            handle.write(json.dumps(payload, ensure_ascii=False))
             handle.write("\n")
 
-    pareto_inputs = build_pareto_inputs(materialized_trials)
+    pareto_inputs = build_pareto_inputs(registry_trials)
     pareto_inputs_path = write_json(root / "pareto_inputs.json", pareto_inputs, ensure_ascii=False)
-    pareto_frontiers = build_pareto_frontiers(materialized_trials)
+    pareto_frontiers = build_pareto_frontiers(trial_payloads)
     pareto_frontiers_path = write_json(root / "pareto_frontiers.json", pareto_frontiers, ensure_ascii=False)
     bayesian_recommendations_path = root / "bayesian_recommendations.json"
     bayesian_recommendations = None
     if enable_bayesian_proposals:
         bayesian_recommendations = build_bayesian_recommendations(
-            materialized_trials,
-            proposal_count=int(proposal_count),
-            candidate_pool_size=int(candidate_pool_size),
-            random_seed=int(random_seed),
+            trial_payloads,
+            proposal_count=proposal_count,
+            candidate_pool_size=candidate_pool_size,
+            random_seed=random_seed,
             search_space_payload=search_space_payload,
         )
         write_json(bayesian_recommendations_path, bayesian_recommendations, ensure_ascii=False)
     elif bayesian_recommendations_path.exists():
         bayesian_recommendations_path.unlink()
-    latest_registry_payload = {
+    counts = RegistryCounts(
+        generated_at=pareto_inputs["generated_at"],
+        trial_count=len(registry_trials),
+        cohort_count=pareto_inputs["cohort_count"],
+        canonical_count=sum(1 for trial in registry_trials if trial.record_quality == "canonical"),
+        backfilled_count=sum(1 for trial in registry_trials if trial.record_quality == "backfilled"),
+    )
+    paths: JsonDict = {
+        "trials_jsonl": str(trials_jsonl),
+        "pareto_inputs_json": str(pareto_inputs_path),
+        "pareto_frontiers_json": str(pareto_frontiers_path),
+    }
+    latest_registry_payload: JsonDict = {
         "schema_version": REGISTRY_SCHEMA,
-        "generated_at": pareto_inputs["generated_at"],
-        "optimization_profile": "accuracy_plus_ood",
+        "generated_at": counts.generated_at,
+        "optimization_profile": OPTIMIZATION_PROFILE,
         "bayesian_optimization_enabled": bool(enable_bayesian_proposals),
-        "trial_count": len(materialized_trials),
-        "canonical_count": sum(1 for trial in materialized_trials if trial.get("record_quality") == "canonical"),
-        "backfilled_count": sum(1 for trial in materialized_trials if trial.get("record_quality") == "backfilled"),
-        "cohort_count": int(pareto_inputs.get("cohort_count", 0)),
-        "paths": {
-            "trials_jsonl": str(trials_jsonl),
-            "pareto_inputs_json": str(pareto_inputs_path),
-            "pareto_frontiers_json": str(pareto_frontiers_path),
-        },
+        "trial_count": counts.trial_count,
+        "canonical_count": counts.canonical_count,
+        "backfilled_count": counts.backfilled_count,
+        "cohort_count": counts.cohort_count,
+        "paths": paths,
         "cohorts": [
             {
                 "cohort_key": cohort["cohort_key"],
                 "run_count": cohort["run_count"],
                 "comparability": cohort["comparability"],
             }
-            for cohort in pareto_inputs.get("cohorts", [])
+            for cohort in pareto_inputs["cohorts"]
         ],
     }
     if bayesian_recommendations is not None:
-        latest_registry_payload["paths"]["bayesian_recommendations_json"] = str(bayesian_recommendations_path)
-        latest_registry_payload["bayesian_recommendation_cohort_count"] = int(
-            bayesian_recommendations.get("cohort_count", 0)
-        )
+        paths["bayesian_recommendations_json"] = str(bayesian_recommendations_path)
+        latest_registry_payload["bayesian_recommendation_cohort_count"] = bayesian_recommendations["cohort_count"]
     automatic_wins_markdown = _render_automatic_wins_markdown(
-        latest_registry=latest_registry_payload,
-        pareto_frontiers=pareto_frontiers,
+        counts=counts,
+        cohorts=[FrontierCohort.from_payload(cohort) for cohort in pareto_frontiers["cohorts"]],
     )
     automatic_wins_markdown_path = root / AUTOMATIC_WINS_FILENAME
     automatic_wins_markdown_path.write_text(automatic_wins_markdown, encoding="utf-8")
-    latest_registry_payload["paths"]["automatic_wins_markdown"] = str(automatic_wins_markdown_path)
-    lineage_report = _build_lineage_report(materialized_trials)
-    lineage_report_path = write_json(root / "artifact_lineage_report.json", lineage_report, ensure_ascii=False)
-    latest_registry_payload["paths"]["artifact_lineage_report_json"] = str(lineage_report_path)
-    summary_dashboard = _render_summary_dashboard(latest_registry_payload, lineage_report)
+    paths["automatic_wins_markdown"] = str(automatic_wins_markdown_path)
+    lineage_rows = [LineageRow.from_trial(trial) for trial in registry_trials]
+    lineage_report_path = write_json(
+        root / "artifact_lineage_report.json", _lineage_report_payload(lineage_rows), ensure_ascii=False
+    )
+    paths["artifact_lineage_report_json"] = str(lineage_report_path)
     summary_dashboard_path = root / "summary_dashboard.md"
-    summary_dashboard_path.write_text(summary_dashboard, encoding="utf-8")
-    latest_registry_payload["paths"]["summary_dashboard_markdown"] = str(summary_dashboard_path)
+    summary_dashboard_path.write_text(_render_summary_dashboard(counts, lineage_rows), encoding="utf-8")
+    paths["summary_dashboard_markdown"] = str(summary_dashboard_path)
     latest_registry_path = write_json(root / "latest_registry.json", latest_registry_payload, ensure_ascii=False)
     result = {
         "trials_jsonl": trials_jsonl,
@@ -684,10 +878,10 @@ def main() -> int:
     result = build_run_registry(
         runs_root=args.runs_root,
         output_root=args.output_root,
-        enable_bayesian_proposals=bool(args.enable_bayesian_proposals),
-        proposal_count=int(args.proposal_count),
-        candidate_pool_size=int(args.candidate_pool_size),
-        random_seed=int(args.random_seed),
+        enable_bayesian_proposals=args.enable_bayesian_proposals,
+        proposal_count=args.proposal_count,
+        candidate_pool_size=args.candidate_pool_size,
+        random_seed=args.random_seed,
     )
     print(json.dumps(result["latest_registry"], indent=2, ensure_ascii=False))
     return 0
