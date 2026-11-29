@@ -146,3 +146,25 @@ def test_calibrate_notebook_ood_policy_records_selection_in_export_metadata(monk
     assert calibration["selection_source"] == "real_ood_dev"
     assert calibration["selected_threshold"] == result["policy"]["selected_threshold"]
     assert adapter.export_metadata == calibration
+
+
+def test_select_notebook_ood_policy_falls_back_when_ood_dev_gives_no_selection(monkeypatch):
+    trainer = _Trainer()
+    empty_dev = _evaluation()
+    empty_dev.ood_labels = []
+    empty_dev.ood_scores = []
+    empty_dev.ood_scores_by_method = {}
+    monkeypatch.setattr(
+        "aads.training.validation.evaluate_model_with_artifact_metrics",
+        lambda _trainer, _id_loader, *, ood_loader: empty_dev,
+    )
+
+    result = select_notebook_ood_policy(
+        trainer=trainer,
+        loaders={"val": _Loader("val"), "ood_dev": _Loader("ood_dev"), "ood": _Loader("ood_test")},
+        continual_config={"ood": {"primary_score_method": "auto"}},
+    )
+
+    assert result["selection_source"] == "real_ood_guardrail_no_dev"
+    assert result["selected_threshold"] is None
+    assert result["selection"] == {}

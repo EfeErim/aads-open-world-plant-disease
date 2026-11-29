@@ -399,7 +399,7 @@ def resolve_notebook_optimization_campaign(
     )
     pareto_payload = build_pareto_frontiers(selected_trials, objective_names=objective_names)
     frontier_cohort = pareto_payload.get("cohorts", [{}])[0] if pareto_payload.get("cohorts") else {}
-    recommendation_cohort = {
+    recommendation_cohort: dict[str, Any] = {
         "cohort_key": str(frontier_cohort.get("cohort_key", "") or ""),
         "eligible_run_count": 0,
         "search_strategy": "disabled",
@@ -591,7 +591,7 @@ def select_notebook_ood_policy(
                 fallback_method=selected_method,
                 target_fpr=float(ood_cfg.get("real_dev_target_fpr", 0.05)),
                 evaluate_fn=evaluate_model_with_artifact_metrics,
-            )
+            ) or {}
             if selection:
                 selected_method = str(selection["selected_primary_score_method"])
                 selection_source = "real_ood_dev"
