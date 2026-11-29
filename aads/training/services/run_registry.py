@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from aads.shared.coercion import utc_now_iso
+from aads.shared.coercion import optional_float, utc_now_iso
+from aads.shared.fields import int_field, optional_field, optional_str_field, text_field
 from aads.shared.json_utils import nested_dict, read_json, write_json
 from aads.training.services.optimization import (
     OPTIMIZATION_PROFILE,
@@ -28,23 +29,8 @@ JsonDict = dict[str, Any]
 REGISTRY_SCHEMA = "v1_training_run_registry"
 TRIAL_SCHEMA = "v1_training_registry_trial"
 LINEAGE_SCHEMA = "v1_artifact_lineage_report"
-PRIORITY_KEY = "artifact_root_priority"
 UNRANKED_PRIORITY = 99
 AUTOMATIC_WINS_FILENAME = "automatic_wins.md"
-MACRO_F1 = "classification.macro_f1"
-OOD_AUROC = "ood.ood_auroc"
-OOD_FPR = "ood.ood_false_positive_rate"
-
-
-def _text(payload: Mapping[str, Any], key: str) -> str:
-    """The value under ``key`` as a string; a missing, null or empty value is ""."""
-    return str(payload.get(key) or "")
-
-
-def _optional_text(payload: Mapping[str, Any], key: str) -> str | None:
-    """The value under ``key`` as a string, or None when the key is missing or null."""
-    value = payload.get(key)
-    return None if value is None else str(value)
 
 
 @dataclass(frozen=True)
@@ -58,16 +44,16 @@ class RegistrySource:
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> RegistrySource:
         return cls(
-            run_dir=_optional_text(payload, "run_dir"),
-            artifact_root=_optional_text(payload, "artifact_root"),
-            artifact_root_priority=int(payload.get(PRIORITY_KEY, UNRANKED_PRIORITY)),
+            run_dir=optional_str_field(payload, "run_dir"),
+            artifact_root=optional_str_field(payload, "artifact_root"),
+            artifact_root_priority=int_field(payload, "artifact_root_priority", UNRANKED_PRIORITY),
         )
 
     def to_dict(self) -> JsonDict:
         return {
             "run_dir": self.run_dir,
             "artifact_root": self.artifact_root,
-            PRIORITY_KEY: self.artifact_root_priority,
+            "artifact_root_priority": self.artifact_root_priority,
         }
 
 
@@ -100,23 +86,23 @@ class RegistryTrial:
         return cls(
             payload=payload,
             source=RegistrySource.from_payload(nested_dict(payload, "registry_source")),
-            record_quality=_optional_text(payload, "record_quality"),
-            run_id=_optional_text(payload, "run_id"),
-            run_label=_optional_text(payload, "run_label"),
-            created_at=_optional_text(payload, "created_at"),
-            adapter_export_path=_text(payload, "adapter_export_path"),
+            record_quality=optional_str_field(payload, "record_quality"),
+            run_id=optional_str_field(payload, "run_id"),
+            run_label=optional_str_field(payload, "run_label"),
+            created_at=optional_str_field(payload, "created_at"),
+            adapter_export_path=text_field(payload, "adapter_export_path"),
             comparability=nested_dict(payload, "comparability"),
             status=nested_dict(payload, "status"),
             objectives=nested_dict(payload, "objectives"),
             objective_directions=nested_dict(payload, "objective_directions"),
             parameters=nested_dict(payload, "parameters"),
             manifest_artifacts=nested_dict(manifest, "artifacts"),
-            manifest_dataset_key=_optional_text(manifest, "dataset_key"),
+            manifest_dataset_key=optional_str_field(manifest, "dataset_key"),
         )
 
     @property
     def cohort_key(self) -> str:
-        return _text(self.comparability, "cohort_key")
+        return text_field(self.comparability, "cohort_key")
 
     @property
     def sort_created_at(self) -> str:
@@ -209,10 +195,10 @@ def _build_backfilled_records(artifact_root: Path, run_dir: Path) -> tuple[JsonD
     production_readiness = _read_json_if_exists(artifact_root / "production_readiness.json", default={})
     authoritative_artifacts = load_authoritative_artifacts_from_root(
         artifact_root,
-        classification_split=_text(nested_dict(production_readiness, "classification_evidence"), "split_name"),
+        classification_split=text_field(nested_dict(production_readiness, "classification_evidence"), "split_name"),
     )
-    surface = _text(summary, "surface").strip() or None
-    created_at = _text(summary, "created_at") or _text(nested_dict(run_context), "created_at")
+    surface = text_field(summary, "surface").strip() or None
+    created_at = text_field(summary, "created_at") or text_field(nested_dict(run_context), "created_at")
     manifest = build_experiment_manifest(
         summary_payload=summary,
         run_context_payload=run_context,
@@ -339,11 +325,8 @@ def build_pareto_inputs(trials: Iterable[RegistryTrial]) -> JsonDict:
     }
 
 
-def _format_metric(value: Any) -> str:
-    try:
-        return f"{float(value):.4f}"
-    except (TypeError, ValueError):
-        return "n/a"
+def _format_metric(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.4f}"
 
 
 def _format_parameter_value(value: Any) -> str:
@@ -394,11 +377,11 @@ class WinnerParameters:
     def from_parameters(cls, parameters: Mapping[str, Any]) -> WinnerParameters:
         return cls(
             label_smoothing=_set_value(parameters, "training.optimization.label_smoothing"),
-            energy_temperature_mode=_text(parameters, "training.ood.energy_temperature_mode").strip(),
+            energy_temperature_mode=text_field(parameters, "training.ood.energy_temperature_mode").strip(),
             energy_temperature=_set_value(parameters, "training.ood.energy_temperature"),
             react_enabled=_switch(parameters, "training.ood.react_enabled"),
             react_percentile=_set_value(parameters, "training.ood.react_percentile"),
-            augmentation_policy=_text(parameters, "training.data.augmentation_policy").strip(),
+            augmentation_policy=text_field(parameters, "training.data.augmentation_policy").strip(),
             randaugment_num_ops=_set_value(parameters, "training.data.randaugment_num_ops"),
             randaugment_magnitude=_set_value(parameters, "training.data.randaugment_magnitude"),
             augmix=tuple(
@@ -406,12 +389,12 @@ class WinnerParameters:
                 for label in ("severity", "width", "depth", "alpha")
             ),
             rebalance_enabled=_switch(parameters, "training.classifier_rebalance.enabled"),
-            rebalance_objective=_text(parameters, "training.classifier_rebalance.objective").strip(),
-            rebalance_sampler=_text(parameters, "training.classifier_rebalance.sampler").strip(),
+            rebalance_objective=text_field(parameters, "training.classifier_rebalance.objective").strip(),
+            rebalance_sampler=text_field(parameters, "training.classifier_rebalance.sampler").strip(),
             rebalance_epochs=_set_value(parameters, "training.classifier_rebalance.epochs"),
             rebalance_tau=_set_value(parameters, "training.classifier_rebalance.logit_adjustment_tau"),
             oe_enabled=_switch(parameters, "training.ood.oe_enabled"),
-            oe_target=_text(parameters, "training.ood.oe_target").strip(),
+            oe_target=text_field(parameters, "training.ood.oe_target").strip(),
             oe_loss_weight=_set_value(parameters, "training.ood.oe_loss_weight"),
         )
 
@@ -490,21 +473,21 @@ class FrontierRun:
     run_id: str
     artifact_root: str
     readiness_status: str
-    macro_f1: Any
-    ood_auroc: Any
-    ood_false_positive_rate: Any
+    macro_f1: float | None
+    ood_auroc: float | None
+    ood_false_positive_rate: float | None
     parameters: WinnerParameters
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> FrontierRun:
         objectives = nested_dict(payload, "objectives")
         return cls(
-            run_id=_text(payload, "run_id"),
-            artifact_root=_text(payload, "artifact_root"),
-            readiness_status=_text(nested_dict(payload, "status"), "readiness_status"),
-            macro_f1=objectives.get(MACRO_F1),
-            ood_auroc=objectives.get(OOD_AUROC),
-            ood_false_positive_rate=objectives.get(OOD_FPR),
+            run_id=text_field(payload, "run_id"),
+            artifact_root=text_field(payload, "artifact_root"),
+            readiness_status=text_field(nested_dict(payload, "status"), "readiness_status"),
+            macro_f1=optional_field(objectives, "classification.macro_f1", optional_float),
+            ood_auroc=optional_field(objectives, "ood.ood_auroc", optional_float),
+            ood_false_positive_rate=optional_field(objectives, "ood.ood_false_positive_rate", optional_float),
             parameters=WinnerParameters.from_parameters(nested_dict(payload, "parameters")),
         )
 
@@ -516,7 +499,7 @@ class ExcludedRun:
 
     @classmethod
     def from_payload(cls, payload: Mapping[str, Any]) -> ExcludedRun:
-        return cls(run_id=_text(payload, "run_id"), reason=_text(payload, "reason"))
+        return cls(run_id=text_field(payload, "run_id"), reason=text_field(payload, "reason"))
 
 
 @dataclass(frozen=True)
@@ -536,9 +519,9 @@ class FrontierCohort:
     def from_payload(cls, payload: Mapping[str, Any]) -> FrontierCohort:
         comparability = nested_dict(payload, "comparability")
         return cls(
-            cohort_key=_text(payload, "cohort_key"),
-            crop_name=_text(comparability, "crop_name") or "unknown",
-            part_name=_text(comparability, "part_name") or "unspecified",
+            cohort_key=text_field(payload, "cohort_key"),
+            crop_name=text_field(comparability, "crop_name") or "unknown",
+            part_name=text_field(comparability, "part_name") or "unspecified",
             eligible_run_count=int(payload["eligible_run_count"]),
             excluded_run_count=int(payload["excluded_run_count"]),
             frontier_count=int(payload["frontier_count"]),
@@ -659,19 +642,19 @@ class LineageRow:
         artifacts = trial.manifest_artifacts
         return cls(
             run_id=trial.run_id,
-            crop_name=_optional_text(trial.comparability, "crop_name"),
-            part_name=_optional_text(trial.comparability, "part_name"),
-            dataset_key=_optional_text(trial.comparability, "dataset_key") or trial.manifest_dataset_key,
+            crop_name=optional_str_field(trial.comparability, "crop_name"),
+            part_name=optional_str_field(trial.comparability, "part_name"),
+            dataset_key=optional_str_field(trial.comparability, "dataset_key") or trial.manifest_dataset_key,
             record_quality=trial.record_quality,
             artifact_root=trial.source.artifact_root,
             adapter_export_path=(
-                _text(artifacts, "adapter_export_path")
-                or _text(artifacts, "adapter_dir")
+                text_field(artifacts, "adapter_export_path")
+                or text_field(artifacts, "adapter_dir")
                 or trial.adapter_export_path
             ),
-            readiness_status=_optional_text(trial.status, "readiness_status"),
+            readiness_status=optional_str_field(trial.status, "readiness_status"),
             readiness_evidence_path=(
-                _text(artifacts, "production_readiness") or _text(artifacts, "production_readiness_json")
+                text_field(artifacts, "production_readiness") or text_field(artifacts, "production_readiness_json")
             ),
         )
 
