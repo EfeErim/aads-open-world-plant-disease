@@ -7,7 +7,7 @@ import sys
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence
+from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence
 
 from aads.adapter.independent_crop_adapter import IndependentCropAdapter
 from aads.core.config_manager import get_config
@@ -50,6 +50,7 @@ from aads.workflows.readiness import (
     select_authoritative_evaluation,
 )
 from aads.workflows.run_setup import (
+    TrainingRunSetup,
     build_artifact_payload,
     loader_size,
     prepare_training_run,
@@ -69,6 +70,21 @@ logger = logging.getLogger(__name__)
 
 JsonDict = Dict[str, Any]
 Observer = Callable[[JsonDict], None]
+
+
+class CheckpointManager(Protocol):
+    """What the workflow needs from a checkpoint store (see `aads.colab.checkpointing`)."""
+
+    def save_checkpoint(
+        self,
+        *,
+        adapter: Any,
+        session: Any,
+        reason: str,
+        run_id: str,
+        mark_best: bool = False,
+        val_loss: Optional[float] = None,
+    ) -> Dict[str, Any]: ...
 
 
 def _last_history_value(history_payload: Dict[str, Any], key: str) -> Optional[float]:
@@ -228,6 +244,37 @@ class _PrimaryScoreSelectionStage:
     selected_method: str
     selection_source: str
     selection_metadata: Dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class _TrainedModel:
+    """The trainer after the main session and the optional classifier rebalance."""
+
+    trainer: Any
+    history: Dict[str, Any]
+    best_state_restored: bool
+    calibration_split_name: str
+    calibration_loader: Any
+    ood_calibration: Dict[str, Any]
+    split_evaluations: Dict[str, Any]
+    classifier_rebalance: Dict[str, Any]
+    artifacts: Dict[str, Any]
+
+
+@dataclass
+class _OodEvidence:
+    """The chosen OOD score and the split whose metrics back the readiness decision."""
+
+    primary_score: _PrimaryScoreSelectionStage
+    source: str
+    metrics: Dict[str, Any]
+    benchmark: Dict[str, Any]
+    validation_artifacts: Dict[str, Any]
+    test_artifacts: Dict[str, Any]
+    authoritative_split: str
+    authoritative_artifacts: Dict[str, Any]
+    authoritative_evaluation: Any
+    method_comparison: Dict[str, Any]
 
 
 def _resolve_dataset_lineage(
@@ -440,6 +487,13 @@ def _persist_traceability(
     )
 
 
+def _split_class_counts(run_setup: TrainingRunSetup) -> Dict[str, Dict[str, int]]:
+    return {
+        str(split_name): {str(class_name): int(count) for class_name, count in counts.items()}
+        for split_name, counts in run_setup.split_class_counts.items()
+    }
+
+
 class TrainingWorkflow:
     """Stable app-facing entrypoint for continual adapter training."""
 
@@ -459,7 +513,7 @@ class TrainingWorkflow:
         adapter: IndependentCropAdapter,
         run_id: str,
         telemetry: Any,
-        checkpoint_manager: Any,
+        checkpoint_manager: Optional[CheckpointManager],
         batch_recorder: Optional[BatchMetricsRecorder],
         checkpoint_records: List[JsonDict],
         session_holder: JsonDict,
@@ -515,7 +569,7 @@ class TrainingWorkflow:
         colab_cfg: JsonDict,
         run_id: str,
         telemetry: Any,
-        checkpoint_manager: Any,
+        checkpoint_manager: Optional[CheckpointManager],
         observers: Optional[Iterable[Observer]],
         stop_policy: Optional[Callable[[], bool]],
         checkpoint_every_n_steps: Optional[int],
@@ -730,6 +784,241 @@ class TrainingWorkflow:
                 primary_score_stage = replace(primary_score_stage, selection_source="real_ood_guardrail_no_dev")
         return primary_score_stage, split_evaluations
 
+    def _train(
+        self,
+        *,
+        session: Any,
+        batch_recorder: BatchMetricsRecorder,
+        run_setup: TrainingRunSetup,
+        artifact_dir: Path,
+        telemetry: Any,
+    ) -> _TrainedModel:
+        """Run the training session, then the classifier rebalance when it is enabled."""
+        loaders = run_setup.loaders
+        (
+            history_payload,
+            best_state_restored,
+            calibration_split_name,
+            calibration_loader,
+            ood_calibration,
+            trainer,
+        ) = execute_training_session_logic(
+            session, batch_recorder, run_setup.adapter, loaders, dict(run_setup.loader_sizes)
+        )
+        training_artifacts = persist_training_artifacts(
+            artifact_dir=artifact_dir,
+            history_payload=history_payload,
+            batch_metrics_csv=batch_recorder.output_path,
+            telemetry=telemetry,
+        )
+        split_evaluations = self._collect_split_evaluations(trainer=trainer, loaders=loaders)
+        rebalance = _classifier_rebalance_context(run_setup.training_cfg, split_evaluations)
+        if rebalance["enabled"]:
+            (
+                trainer,
+                rebalance_history_payload,
+                calibration_split_name,
+                calibration_loader,
+                ood_calibration,
+                rebalance_best_state_restored,
+            ) = run_classifier_rebalance_logic(
+                adapter=run_setup.adapter,
+                trainer=trainer,
+                loaders=loaders,
+                training_cfg=run_setup.training_cfg,
+                colab_cfg=run_setup.colab_cfg,
+                telemetry=telemetry,
+                run_id=run_setup.run_id,
+            )
+            if rebalance_history_payload:
+                rebalance["history"] = rebalance_history_payload
+            split_evaluations = self._collect_split_evaluations(trainer=trainer, loaders=loaders)
+            rebalance["post_rebalance_metrics"] = _split_metric_summaries(split_evaluations)
+            best_state_restored = bool(best_state_restored or rebalance_best_state_restored)
+        return _TrainedModel(
+            trainer=trainer,
+            history=history_payload,
+            best_state_restored=best_state_restored,
+            calibration_split_name=calibration_split_name,
+            calibration_loader=calibration_loader,
+            ood_calibration=ood_calibration,
+            split_evaluations=split_evaluations,
+            classifier_rebalance=rebalance,
+            artifacts=training_artifacts,
+        )
+
+    def _collect_ood_evidence(
+        self,
+        *,
+        trained: _TrainedModel,
+        run_setup: TrainingRunSetup,
+        crop_name: str,
+        artifact_dir: Path,
+        num_epochs: Optional[int],
+        telemetry: Any,
+        gate_targets: Dict[str, Any],
+        gate_auxiliary_ood_diagnostics: bool,
+    ) -> _OodEvidence:
+        """Choose the OOD score and persist per-split evaluations.
+
+        With a real OOD split the evidence is that split; without one, a leave-one-class-out benchmark
+        is run and its metrics are the evidence.
+        """
+        loaders = run_setup.loaders
+        trainer = trained.trainer
+        evaluation_cfg = run_setup.training_cfg.get("evaluation", {})
+        real_ood_present = loader_size(loaders.get("ood")) > 0
+        primary_score, split_evaluations = self._select_primary_score_method(
+            trainer=trainer,
+            loaders=loaders,
+            ood_cfg=dict(run_setup.training_cfg.get("ood", {})),
+            gate_targets=gate_targets,
+            real_ood_present=real_ood_present,
+            split_evaluations=trained.split_evaluations,
+        )
+
+        benchmark: Dict[str, Any] = {}
+        if not real_ood_present:
+            benchmark = self._run_ood_benchmark(
+                crop_name=crop_name,
+                detected_classes=run_setup.detected_classes,
+                loaders=loaders,
+                artifact_dir=artifact_dir,
+                run_id=run_setup.run_id,
+                num_epochs=num_epochs,
+                telemetry=telemetry,
+                min_classes=int(evaluation_cfg.get("ood_benchmark_min_classes", 3)),
+            )
+            primary_score = _apply_benchmark_score_selection(trainer, primary_score, benchmark)
+
+        record_primary_score_selection(
+            trained.ood_calibration,
+            requested_primary_score_method=primary_score.requested_method,
+            selected_primary_score_method=primary_score.selected_method,
+            selection_source=primary_score.selection_source,
+            selection_metadata=dict(primary_score.selection_metadata),
+        )
+        split_artifacts = persist_split_artifacts(
+            artifact_dir=artifact_dir,
+            trainer=trainer,
+            loaders=loaders,
+            detected_classes=run_setup.detected_classes,
+            telemetry=telemetry,
+            run_id=run_setup.run_id,
+            crop_name=crop_name,
+            loader_sizes=run_setup.loader_sizes,
+            evaluation_results=split_evaluations,
+            requested_primary_score_method=primary_score.requested_method,
+            selected_primary_score_method=primary_score.selected_method,
+            selection_source=primary_score.selection_source,
+            gate_targets=gate_targets,
+            gate_auxiliary_ood_diagnostics=gate_auxiliary_ood_diagnostics,
+        )
+        authoritative_split, authoritative_artifacts = select_authoritative_artifacts(
+            split_artifacts["val"],
+            split_artifacts["test"],
+            calibration_split_name=trained.calibration_split_name,
+        )
+        _, authoritative_evaluation = select_authoritative_evaluation(
+            split_evaluations.get("val"),
+            split_evaluations.get("test"),
+            calibration_split_name=trained.calibration_split_name,
+        )
+        if real_ood_present:
+            source = "real_ood_split"
+            metrics = (
+                dict(authoritative_artifacts.get("metric_gate", {}).get("metrics", {}))
+                if authoritative_artifacts
+                else {}
+            )
+        else:
+            source = "held_out_benchmark"
+            metrics = dict(benchmark.get("metrics", {}))
+        return _OodEvidence(
+            primary_score=primary_score,
+            source=source,
+            metrics=metrics,
+            benchmark=benchmark,
+            validation_artifacts=split_artifacts["val"],
+            test_artifacts=split_artifacts["test"],
+            authoritative_split=authoritative_split,
+            authoritative_artifacts=authoritative_artifacts,
+            authoritative_evaluation=authoritative_evaluation,
+            method_comparison=_build_ood_method_comparison_context(
+                authoritative_artifacts=authoritative_artifacts,
+                ood_evidence_source=source,
+                ood_benchmark=benchmark,
+            ),
+        )
+
+    def _run_context_payload(
+        self,
+        *,
+        run_setup: TrainingRunSetup,
+        trained: _TrainedModel,
+        evidence: _OodEvidence,
+        crop_name: str,
+        part_name: str,
+        created_at: str,
+        data_dir: Path,
+        output_root: Path,
+        output_dir: Path,
+        artifact_dir: Path,
+        adapter_dir: Any,
+        manifest_context: Dict[str, Any],
+        dataset_lineage: Dict[str, Any],
+        oe_context: Dict[str, Any],
+        production_readiness: Dict[str, Any],
+        behavioral_acceptance: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        primary_score = evidence.primary_score
+        return {
+            "schema_version": "v1_training_run_context",
+            "run_id": run_setup.run_id,
+            "created_at": created_at,
+            "surface": "workflow",
+            "crop_name": crop_name,
+            "part_name": part_name,
+            "device": self.device,
+            "python_version": sys.version.split()[0],
+            "data_dir": str(data_dir),
+            "output_dir": str(output_dir),
+            "output_root": str(output_root),
+            "artifact_dir": str(artifact_dir),
+            "adapter_dir": str(adapter_dir),
+            "resolved_config": dict(self.config),
+            "git": run_metadata.collect_git_context(Path(__file__).resolve().parents[2]),
+            "package_versions": run_metadata.collect_package_versions(),
+            "dataset": {
+                "crop_root": str(run_setup.runtime_crop_root.resolve()),
+                "crop_name": crop_name,
+                "part_name": part_name,
+                "dataset_key": run_setup.runtime_dataset_key,
+                "resolution_source": run_setup.runtime_dataset_resolution_source,
+                "manifests": manifest_context,
+                "lineage": dict(dataset_lineage),
+            },
+            "loader_sizes": dict(run_setup.loader_sizes),
+            "loader_batch_counts": dict(run_setup.loader_batch_counts),
+            "split_class_counts": _split_class_counts(run_setup),
+            "class_balance": dict(run_setup.class_balance_runtime),
+            "training_runtime": {
+                "calibration_split_name": trained.calibration_split_name,
+                "best_state_restored": bool(trained.best_state_restored),
+                "ood_requested_primary_score_method": primary_score.requested_method,
+                "ood_primary_score_method": primary_score.selected_method,
+                "ood_primary_score_selection_source": primary_score.selection_source,
+                "ood_primary_score_selection": dict(primary_score.selection_metadata),
+                "ood_evidence_source": evidence.source,
+                "train_sampler": dict(run_setup.sampler_runtime),
+                "oe": oe_context,
+                "classifier_rebalance": trained.classifier_rebalance,
+            },
+            "production_readiness_status": production_readiness.get("status"),
+            "adapter_behavioral_acceptance_status": behavioral_acceptance.get("status"),
+            "adapter_behavioral_acceptance_pass": behavioral_acceptance.get("pass"),
+        }
+
     def run(
         self,
         *,
@@ -742,7 +1031,7 @@ class TrainingWorkflow:
         num_workers: Optional[int] = None,
         pin_memory: Optional[bool] = None,
         use_cache: bool = True,
-        checkpoint_manager: Any = None,
+        checkpoint_manager: Optional[CheckpointManager] = None,
         telemetry: Any = None,
         observers: Optional[Iterable[Observer]] = None,
         stop_policy: Optional[Callable[[], bool]] = None,
@@ -777,49 +1066,37 @@ class TrainingWorkflow:
             loader_factory=create_training_loaders,
             adapter_factory=IndependentCropAdapter,
         )
-        training_cfg = run_setup.training_cfg
-        colab_cfg = run_setup.colab_cfg
         run_id = run_setup.run_id
+        training_cfg = run_setup.training_cfg
         loaders = run_setup.loaders
-        loader_sizes = dict(run_setup.loader_sizes)
-        loader_batch_counts = dict(run_setup.loader_batch_counts)
-        detected_classes = list(run_setup.detected_classes)
-        runtime_dataset_key = str(run_setup.runtime_dataset_key)
-        runtime_crop_root = Path(run_setup.runtime_crop_root)
-        runtime_dataset_resolution_source = str(run_setup.runtime_dataset_resolution_source)
-        runtime_manifest_payload = run_metadata.read_dataset_manifest_payload(runtime_crop_root)
-        runtime_manifest_context = run_metadata.collect_dataset_manifest_context(runtime_crop_root)
+        adapter = run_setup.adapter
+        manifest_payload = run_metadata.read_dataset_manifest_payload(run_setup.runtime_crop_root)
+        manifest_context = run_metadata.collect_dataset_manifest_context(run_setup.runtime_crop_root)
         resolved_dataset_lineage = _resolve_dataset_lineage(
             dataset_lineage,
-            runtime_crop_root=runtime_crop_root,
-            runtime_dataset_key=runtime_dataset_key,
-            runtime_manifest_context=runtime_manifest_context,
+            runtime_crop_root=run_setup.runtime_crop_root,
+            runtime_dataset_key=run_setup.runtime_dataset_key,
+            runtime_manifest_context=manifest_context,
         )
-        adapter = run_setup.adapter
         resolved_part_name = (
             run_metadata.normalize_part_name(part_name)
             if part_name is not None
             else run_metadata.resolve_part_name(
-                runtime_dataset_key=runtime_dataset_key,
-                manifest_payload=runtime_manifest_payload,
+                runtime_dataset_key=run_setup.runtime_dataset_key,
+                manifest_payload=manifest_payload,
             )
         )
         run_output_dir = build_adapter_bundle_root(resolved_output_dir, crop_name, resolved_part_name)
         if hasattr(adapter, "part_name"):
             adapter.part_name = resolved_part_name
         run_created_at = datetime.now(timezone.utc).isoformat()
-        split_class_counts = {
-            str(split_name): {str(class_name): int(count) for class_name, count in counts.items()}
-            for split_name, counts in dict(run_setup.split_class_counts).items()
-        }
-        sampler_runtime = dict(run_setup.sampler_runtime)
-        class_balance_runtime = dict(run_setup.class_balance_runtime)
+        split_class_counts = _split_class_counts(run_setup)
         artifact_dir = run_output_dir / "training_metrics"
         session, batch_recorder, checkpoint_records = self._create_training_session(
             adapter=adapter,
             loaders=loaders,
             num_epochs=num_epochs,
-            colab_cfg=colab_cfg,
+            colab_cfg=run_setup.colab_cfg,
             run_id=run_id,
             telemetry=telemetry,
             checkpoint_manager=checkpoint_manager,
@@ -851,172 +1128,72 @@ class TrainingWorkflow:
             phase="training",
         )
 
-        (
-            history_payload,
-            best_state_restored,
-            calibration_split_name,
-            calibration_loader,
-            ood_calibration,
-            trainer_for_artifacts,
-        ) = execute_training_session_logic(session, batch_recorder, adapter, loaders, loader_sizes)
-
-        training_artifacts = persist_training_artifacts(
+        trained = self._train(
+            session=session,
+            batch_recorder=batch_recorder,
+            run_setup=run_setup,
             artifact_dir=artifact_dir,
-            history_payload=history_payload,
-            batch_metrics_csv=batch_recorder.output_path,
             telemetry=telemetry,
         )
-        split_evaluations = self._collect_split_evaluations(trainer=trainer_for_artifacts, loaders=loaders)
-        classifier_rebalance_context = _classifier_rebalance_context(training_cfg, split_evaluations)
-        if classifier_rebalance_context["enabled"]:
-            (
-                trainer_for_artifacts,
-                rebalance_history_payload,
-                calibration_split_name,
-                calibration_loader,
-                ood_calibration,
-                rebalance_best_state_restored,
-            ) = run_classifier_rebalance_logic(
-                adapter=adapter,
-                trainer=trainer_for_artifacts,
-                loaders=loaders,
-                training_cfg=training_cfg,
-                colab_cfg=colab_cfg,
-                telemetry=telemetry,
-                run_id=run_id,
-            )
-            if rebalance_history_payload:
-                classifier_rebalance_context["history"] = rebalance_history_payload
-            split_evaluations = self._collect_split_evaluations(trainer=trainer_for_artifacts, loaders=loaders)
-            classifier_rebalance_context["post_rebalance_metrics"] = _split_metric_summaries(split_evaluations)
-            best_state_restored = bool(best_state_restored or rebalance_best_state_restored)
-        real_ood_present = loader_size(loaders.get("ood")) > 0
-        ood_cfg = dict(training_cfg.get("ood", {}))
         evaluation_cfg = dict(training_cfg.get("evaluation", {}))
         gate_targets = build_evaluation_gate_targets(evaluation_cfg)
-        gate_auxiliary_ood_diagnostics = bool(
-            evaluation_cfg.get("gate_auxiliary_ood_diagnostics", False)
-        )
-        primary_score_stage, split_evaluations = self._select_primary_score_method(
-            trainer=trainer_for_artifacts,
-            loaders=loaders,
-            ood_cfg=ood_cfg,
-            gate_targets=gate_targets,
-            real_ood_present=real_ood_present,
-            split_evaluations=split_evaluations,
-        )
-
-        ood_benchmark: Dict[str, Any] = {}
-        if not real_ood_present:
-            ood_benchmark = self._run_ood_benchmark(
-                crop_name=crop_name,
-                detected_classes=detected_classes,
-                loaders=loaders,
-                artifact_dir=artifact_dir,
-                run_id=run_id,
-                num_epochs=num_epochs,
-                telemetry=telemetry,
-                min_classes=int(evaluation_cfg.get("ood_benchmark_min_classes", 3)),
-            )
-            ood_evidence_source = "held_out_benchmark"
-            ood_evidence_metrics = dict(ood_benchmark.get("metrics", {}))
-            primary_score_stage = _apply_benchmark_score_selection(
-                trainer_for_artifacts, primary_score_stage, ood_benchmark
-            )
-
-        requested_primary_score_method = primary_score_stage.requested_method
-        selection_source = primary_score_stage.selection_source
-        record_primary_score_selection(
-            ood_calibration,
-            requested_primary_score_method=primary_score_stage.requested_method,
-            selected_primary_score_method=primary_score_stage.selected_method,
-            selection_source=primary_score_stage.selection_source,
-            selection_metadata=dict(primary_score_stage.selection_metadata),
-        )
-        split_artifacts = persist_split_artifacts(
-            artifact_dir=artifact_dir,
-            trainer=trainer_for_artifacts,
-            loaders=loaders,
-            detected_classes=detected_classes,
-            telemetry=telemetry,
-            run_id=run_id,
+        gate_auxiliary_ood_diagnostics = bool(evaluation_cfg.get("gate_auxiliary_ood_diagnostics", False))
+        evidence = self._collect_ood_evidence(
+            trained=trained,
+            run_setup=run_setup,
             crop_name=crop_name,
-            loader_sizes=loader_sizes,
-            evaluation_results=split_evaluations,
-            requested_primary_score_method=requested_primary_score_method,
-            selected_primary_score_method=primary_score_stage.selected_method,
-            selection_source=primary_score_stage.selection_source,
+            artifact_dir=artifact_dir,
+            num_epochs=num_epochs,
+            telemetry=telemetry,
             gate_targets=gate_targets,
             gate_auxiliary_ood_diagnostics=gate_auxiliary_ood_diagnostics,
         )
-        validation_artifacts = split_artifacts["val"]
-        test_artifacts = split_artifacts["test"]
-        authoritative_split, authoritative_artifacts = select_authoritative_artifacts(
-            validation_artifacts,
-            test_artifacts,
-            calibration_split_name=calibration_split_name,
-        )
-        authoritative_evaluation_split, authoritative_evaluation = select_authoritative_evaluation(
-            split_evaluations.get("val"),
-            split_evaluations.get("test"),
-            calibration_split_name=calibration_split_name,
-        )
-        if real_ood_present:
-            ood_evidence_source = "real_ood_split"
-            ood_evidence_metrics = (
-                dict(authoritative_artifacts.get("metric_gate", {}).get("metrics", {}))
-                if authoritative_artifacts
-                else {}
-            )
-        ood_method_comparison_context = _build_ood_method_comparison_context(
-            authoritative_artifacts=authoritative_artifacts,
-            ood_evidence_source=ood_evidence_source,
-            ood_benchmark=ood_benchmark,
-        )
+        primary_score = evidence.primary_score
+
         readiness_context = build_production_readiness_context(
             run_id=run_id,
             crop_name=crop_name,
-            loader_sizes=loader_sizes,
-            loader_batch_counts=loader_batch_counts,
+            loader_sizes=run_setup.loader_sizes,
+            loader_batch_counts=run_setup.loader_batch_counts,
             split_class_counts=split_class_counts,
-            calibration_split_name=calibration_split_name,
-            best_state_restored=best_state_restored,
-            classification_split=authoritative_split,
-            requested_primary_score_method=requested_primary_score_method,
-            selected_primary_score_method=primary_score_stage.selected_method,
-            selection_source=primary_score_stage.selection_source,
-            selection_metadata=dict(primary_score_stage.selection_metadata),
-            ood_benchmark=ood_benchmark,
-            ood_method_comparison=ood_method_comparison_context,
+            calibration_split_name=trained.calibration_split_name,
+            best_state_restored=trained.best_state_restored,
+            classification_split=evidence.authoritative_split,
+            requested_primary_score_method=primary_score.requested_method,
+            selected_primary_score_method=primary_score.selected_method,
+            selection_source=primary_score.selection_source,
+            selection_metadata=dict(primary_score.selection_metadata),
+            ood_benchmark=evidence.benchmark,
+            ood_method_comparison=evidence.method_comparison,
             oe_context=oe_context,
-            classifier_rebalance=classifier_rebalance_context,
+            classifier_rebalance=trained.classifier_rebalance,
         )
         readiness_context["gate_auxiliary_ood_diagnostics"] = gate_auxiliary_ood_diagnostics
         readiness_context["dataset_lineage"] = dict(resolved_dataset_lineage)
         readiness_context["require_immutable_dataset_lineage"] = bool(require_immutable_dataset_lineage)
         record_adapter_export_metadata(
             adapter,
-            ood_calibration=ood_calibration,
-            calibration_split_name=calibration_split_name,
-            calibration_loader_size=loader_size(calibration_loader),
-            authoritative_split=authoritative_split,
-            ood_evidence_source=ood_evidence_source,
+            ood_calibration=trained.ood_calibration,
+            calibration_split_name=trained.calibration_split_name,
+            calibration_loader_size=loader_size(trained.calibration_loader),
+            authoritative_split=evidence.authoritative_split,
+            ood_evidence_source=evidence.source,
             crop_name=crop_name,
             part_name=resolved_part_name,
-            requested_primary_score_method=requested_primary_score_method,
-            selected_primary_score_method=primary_score_stage.selected_method,
-            selection_source=primary_score_stage.selection_source,
-            best_state_restored=best_state_restored,
-            selection_metadata=dict(primary_score_stage.selection_metadata),
+            requested_primary_score_method=primary_score.requested_method,
+            selected_primary_score_method=primary_score.selected_method,
+            selection_source=primary_score.selection_source,
+            best_state_restored=trained.best_state_restored,
+            selection_metadata=dict(primary_score.selection_metadata),
             dataset_lineage=resolved_dataset_lineage,
         )
         adapter_dir = adapter.save_adapter(str(run_output_dir))
         readiness_artifacts = _persist_production_readiness(
             artifact_dir,
-            authoritative_artifacts=authoritative_artifacts,
-            authoritative_split=authoritative_split,
-            ood_evidence_source=ood_evidence_source,
-            ood_evidence_metrics=ood_evidence_metrics,
+            authoritative_artifacts=evidence.authoritative_artifacts,
+            authoritative_split=evidence.authoritative_split,
+            ood_evidence_source=evidence.source,
+            ood_evidence_metrics=evidence.metrics,
             gate_targets=gate_targets,
             readiness_context=readiness_context,
             require_ood=bool(evaluation_cfg.get("require_ood_for_gate", True)),
@@ -1027,9 +1204,9 @@ class TrainingWorkflow:
         production_readiness = dict(readiness_artifacts.get("payload", {}))
         behavioral_artifacts = _persist_behavioral_acceptance(
             artifact_dir,
-            authoritative_artifacts=authoritative_artifacts,
-            authoritative_evaluation=authoritative_evaluation,
-            authoritative_split=authoritative_split,
+            authoritative_artifacts=evidence.authoritative_artifacts,
+            authoritative_evaluation=evidence.authoritative_evaluation,
+            authoritative_split=evidence.authoritative_split,
             production_readiness=production_readiness,
             run_id=run_id,
             crop_name=crop_name,
@@ -1038,90 +1215,62 @@ class TrainingWorkflow:
         )
         behavioral_acceptance = dict(behavioral_artifacts.get("payload", {}))
 
+        optimization_cfg = training_cfg.get("optimization", {})
         summary_payload = build_training_summary_payload(
             run_id=run_id,
             crop_name=crop_name,
             part_name=resolved_part_name,
-            detected_classes=detected_classes,
-            dataset_key=runtime_dataset_key,
-            loader_sizes=loader_sizes,
-            loader_batch_counts=loader_batch_counts,
+            detected_classes=run_setup.detected_classes,
+            dataset_key=run_setup.runtime_dataset_key,
+            loader_sizes=run_setup.loader_sizes,
+            loader_batch_counts=run_setup.loader_batch_counts,
             split_class_counts=split_class_counts,
-            class_balance=class_balance_runtime,
+            class_balance=run_setup.class_balance_runtime,
             adapter_dir=adapter_dir,
             artifact_dir=str(artifact_dir),
             created_at=run_created_at,
             surface="workflow",
             checkpoint_records=checkpoint_records,
-            ood_calibration=ood_calibration,
-            history_payload=history_payload,
-            calibration_split_name=calibration_split_name,
-            ood_evidence_source=ood_evidence_source,
-            ood_benchmark=ood_benchmark,
+            ood_calibration=trained.ood_calibration,
+            history_payload=trained.history,
+            calibration_split_name=trained.calibration_split_name,
+            ood_evidence_source=evidence.source,
+            ood_benchmark=evidence.benchmark,
             behavioral_acceptance=behavioral_acceptance,
             production_readiness=production_readiness,
-            best_state_restored=best_state_restored,
-            requested_primary_score_method=requested_primary_score_method,
-            selected_primary_score_method=primary_score_stage.selected_method,
-            primary_score_selection_source=selection_source,
-            primary_score_selection=dict(primary_score_stage.selection_metadata),
-            loss_name=str(training_cfg.get("optimization", {}).get("loss_name", "cross_entropy")),
-            logitnorm_tau=float(training_cfg.get("optimization", {}).get("logitnorm_tau", 1.0)),
-            final_metrics=_collect_final_metrics(history_payload),
-            classifier_rebalance=classifier_rebalance_context,
+            best_state_restored=trained.best_state_restored,
+            requested_primary_score_method=primary_score.requested_method,
+            selected_primary_score_method=primary_score.selected_method,
+            primary_score_selection_source=primary_score.selection_source,
+            primary_score_selection=dict(primary_score.selection_metadata),
+            loss_name=str(optimization_cfg.get("loss_name", "cross_entropy")),
+            logitnorm_tau=float(optimization_cfg.get("logitnorm_tau", 1.0)),
+            final_metrics=_collect_final_metrics(trained.history),
+            classifier_rebalance=trained.classifier_rebalance,
         )
         summary_artifacts = persist_training_summary_artifact(
             artifact_root=artifact_dir,
             summary_payload=summary_payload,
             telemetry=telemetry,
         )
-        repo_root = Path(__file__).resolve().parents[2]
-        run_context_payload = {
-            "schema_version": "v1_training_run_context",
-            "run_id": run_id,
-            "created_at": run_created_at,
-            "surface": "workflow",
-            "crop_name": crop_name,
-            "part_name": resolved_part_name,
-            "device": self.device,
-            "python_version": sys.version.split()[0],
-            "data_dir": str(resolved_data_dir),
-            "output_dir": str(run_output_dir),
-            "output_root": str(resolved_output_dir),
-            "artifact_dir": str(artifact_dir),
-            "adapter_dir": str(adapter_dir),
-            "resolved_config": dict(self.config),
-            "git": run_metadata.collect_git_context(repo_root),
-            "package_versions": run_metadata.collect_package_versions(),
-            "dataset": {
-                "crop_root": str(runtime_crop_root.resolve()),
-                "crop_name": crop_name,
-                "part_name": resolved_part_name,
-                "dataset_key": runtime_dataset_key,
-                "resolution_source": runtime_dataset_resolution_source,
-                "manifests": runtime_manifest_context,
-                "lineage": dict(resolved_dataset_lineage),
-            },
-            "loader_sizes": dict(loader_sizes),
-            "loader_batch_counts": dict(loader_batch_counts),
-            "split_class_counts": dict(split_class_counts),
-            "class_balance": dict(class_balance_runtime),
-            "training_runtime": {
-                "calibration_split_name": calibration_split_name,
-                "best_state_restored": bool(best_state_restored),
-                "ood_requested_primary_score_method": requested_primary_score_method,
-                "ood_primary_score_method": primary_score_stage.selected_method,
-                "ood_primary_score_selection_source": selection_source,
-                "ood_primary_score_selection": dict(primary_score_stage.selection_metadata),
-                "ood_evidence_source": ood_evidence_source,
-                "train_sampler": sampler_runtime,
-                "oe": oe_context,
-                "classifier_rebalance": classifier_rebalance_context,
-            },
-            "production_readiness_status": production_readiness.get("status"),
-            "adapter_behavioral_acceptance_status": behavioral_acceptance.get("status"),
-            "adapter_behavioral_acceptance_pass": behavioral_acceptance.get("pass"),
-        }
+        run_context_payload = self._run_context_payload(
+            run_setup=run_setup,
+            trained=trained,
+            evidence=evidence,
+            crop_name=crop_name,
+            part_name=resolved_part_name,
+            created_at=run_created_at,
+            data_dir=resolved_data_dir,
+            output_root=resolved_output_dir,
+            output_dir=run_output_dir,
+            artifact_dir=artifact_dir,
+            adapter_dir=adapter_dir,
+            manifest_context=manifest_context,
+            dataset_lineage=resolved_dataset_lineage,
+            oe_context=oe_context,
+            production_readiness=production_readiness,
+            behavioral_acceptance=behavioral_acceptance,
+        )
         run_context_artifacts = persist_training_run_context_artifact(
             artifact_root=artifact_dir,
             context_payload=run_context_payload,
@@ -1132,16 +1281,15 @@ class TrainingWorkflow:
             summary_payload=summary_payload,
             run_context_payload=run_context_payload,
             production_readiness=production_readiness,
-            authoritative_artifacts=authoritative_artifacts,
+            authoritative_artifacts=evidence.authoritative_artifacts,
             created_at=run_created_at,
             telemetry=telemetry,
         )
-        training_artifacts = {**training_artifacts, **run_context_artifacts, **traceability_artifacts}
         artifact_payload = build_artifact_payload(
-            training_artifacts=training_artifacts,
-            validation_artifacts=validation_artifacts,
-            test_artifacts=test_artifacts,
-            ood_benchmark=ood_benchmark,
+            training_artifacts={**trained.artifacts, **run_context_artifacts, **traceability_artifacts},
+            validation_artifacts=evidence.validation_artifacts,
+            test_artifacts=evidence.test_artifacts,
+            ood_benchmark=evidence.benchmark,
             readiness_artifacts=readiness_artifacts,
             behavioral_artifacts=behavioral_artifacts,
             summary_artifacts=summary_artifacts,
@@ -1151,16 +1299,16 @@ class TrainingWorkflow:
             run_id=run_id,
             crop_name=crop_name,
             part_name=resolved_part_name,
-            class_names=detected_classes,
-            history=history_payload,
-            loader_sizes=loader_sizes,
+            class_names=run_setup.detected_classes,
+            history=trained.history,
+            loader_sizes=run_setup.loader_sizes,
             adapter_dir=adapter_dir,
             artifact_dir=artifact_dir,
             artifacts=artifact_payload,
-            ood_calibration=ood_calibration,
+            ood_calibration=trained.ood_calibration,
             checkpoint_records=checkpoint_records,
-            ood_evidence_source=ood_evidence_source,
-            ood_benchmark=ood_benchmark,
+            ood_evidence_source=evidence.source,
+            ood_benchmark=evidence.benchmark,
             behavioral_acceptance=behavioral_acceptance,
             production_readiness=production_readiness,
         )
