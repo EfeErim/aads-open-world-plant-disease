@@ -3,13 +3,13 @@ from pathlib import Path
 
 import pytest
 
-from src.data.dataset_lineage import (
+from aads.data.dataset_lineage import (
     DatasetLineageError,
     build_github_release_lineage,
     immutable_lineage_blockers,
     resolve_dataset_lineage,
 )
-from src.data.dataset_release import canonical_sha256, sha256_file
+from aads.data.dataset_release import canonical_sha256, sha256_file
 
 
 def _release_manifest(target_root: Path, *, release_id: int = 101, release_tag: str = "aads-dataset-v1") -> dict:

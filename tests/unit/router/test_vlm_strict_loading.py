@@ -4,9 +4,9 @@ from unittest.mock import patch
 import pytest
 import torch
 
-from src.router import vlm_stages
-from src.router.router_pipeline import RouterPipeline
-from src.router.vlm_stages import check_vlm_dependencies
+from aads.router import vlm_stages
+from aads.router.router_pipeline import RouterPipeline
+from aads.router.vlm_stages import check_vlm_dependencies
 
 
 def _fake_import(transformers_version, *, open_clip_available=True):
@@ -103,7 +103,7 @@ def test_strict_loading_requires_model_ids(monkeypatch):
     with patch('torch.cuda.is_available', return_value=False):
         pipeline = RouterPipeline(config=config, device='cpu')
 
-    monkeypatch.setattr('src.router.vlm_stages.load_sam3_bioclip25', _failing_loader)
+    monkeypatch.setattr('aads.router.vlm_stages.load_sam3_bioclip25', _failing_loader)
 
     with pytest.raises(RuntimeError, match='Strict VLM model loading failed'):
         pipeline.load_models()
@@ -130,7 +130,7 @@ def test_non_strict_loading_falls_back_to_placeholder(monkeypatch):
     with patch('torch.cuda.is_available', return_value=False):
         pipeline = RouterPipeline(config=config, device='cpu')
 
-    monkeypatch.setattr('src.router.vlm_stages.load_sam3_bioclip25', _failing_loader)
+    monkeypatch.setattr('aads.router.vlm_stages.load_sam3_bioclip25', _failing_loader)
 
     pipeline.load_models()
 
@@ -193,7 +193,7 @@ def test_strict_loading_with_models_runs_inference(monkeypatch):
         runtime._set_sam_runtime(fake_processor, fake_model, backend='sam3')
         runtime._set_bioclip_runtime(fake_processor, fake_model, backend='transformers')
 
-    monkeypatch.setattr('src.router.vlm_stages.load_sam3_bioclip25', _fake_loader)
+    monkeypatch.setattr('aads.router.vlm_stages.load_sam3_bioclip25', _fake_loader)
     pipeline.load_models()
 
     pipeline._analyze_image_sam3 = lambda pil_image, image_size, confidence_threshold=0.8, max_detections=None: {

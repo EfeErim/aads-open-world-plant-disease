@@ -4,10 +4,10 @@ from pathlib import Path
 import pytest
 import torch
 
-from src.adapter import independent_crop_adapter as adapter_module
-from src.adapter.independent_crop_adapter import IndependentCropAdapter
-from src.training.session import ContinualTrainingSession
-from src.training.types import TrainingCheckpointPayload
+from aads.adapter import independent_crop_adapter as adapter_module
+from aads.adapter.independent_crop_adapter import IndependentCropAdapter
+from aads.training.session import ContinualTrainingSession
+from aads.training.types import TrainingCheckpointPayload
 
 
 class FakeOOD:

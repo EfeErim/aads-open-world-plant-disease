@@ -8,15 +8,15 @@ import torch
 
 matplotlib.use("Agg")
 
-from src.colab.git_utils import mirror_checkpoint_state_to_repo, mirror_path_to_repo
-from src.colab.repo_bootstrap import (
+from aads.colab.git_utils import mirror_checkpoint_state_to_repo, mirror_path_to_repo
+from aads.colab.repo_bootstrap import (
     export_current_colab_notebook,
     install_colab_requirements,
     running_in_colab,
 )
-from src.colab.live_telemetry import ColabLiveTelemetry
-from src.data.grouped_runtime_dataset_preparation import resolve_safe_embedding_batch_size
-from src.core.config_manager import ConfigurationManager
+from aads.colab.live_telemetry import ColabLiveTelemetry
+from aads.data.grouped_runtime_dataset_preparation import resolve_safe_embedding_batch_size
+from aads.core.config_manager import ConfigurationManager
 
 # Install Colab requirements if running in Colab
 IN_COLAB = running_in_colab()

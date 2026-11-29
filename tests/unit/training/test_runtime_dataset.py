@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from src.training.services.runtime_dataset import resolve_runtime_dataset
+from aads.training.services.runtime_dataset import resolve_runtime_dataset
 
 
 def _write_manifest(root: Path, *, crop_name: str, part_name: str | None = None) -> None:

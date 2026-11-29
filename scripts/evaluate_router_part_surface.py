@@ -10,12 +10,12 @@ from typing import Any, Dict, Iterable, List
 
 from PIL import Image
 
+from aads.core.config_manager import get_config
+from aads.router.policy_taxonomy_utils import normalize_part_label
+from aads.router.router_pipeline import RouterPipeline
+from aads.shared.coercion import coerce_float
+from aads.shared.contracts import RouterAnalysisResult
 from scripts.evaluate_router_surface import is_image_path, parse_grid
-from src.core.config_manager import get_config
-from src.router.policy_taxonomy_utils import normalize_part_label
-from src.router.router_pipeline import RouterPipeline
-from src.shared.coercion import coerce_float
-from src.shared.contracts import RouterAnalysisResult
 
 
 def discover_eval_samples(root: Path) -> List[Dict[str, Any]]:

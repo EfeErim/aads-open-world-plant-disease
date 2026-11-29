@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from src.data.transforms import build_image_transform, get_inference_image_transform, preprocess_image
+from aads.data.transforms import build_image_transform, get_inference_image_transform, preprocess_image
 
 
 def test_build_image_transform_training_policy_contains_expected_transforms():

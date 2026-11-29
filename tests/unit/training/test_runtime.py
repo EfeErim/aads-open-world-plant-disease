@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import torch
 
-from src.training.services.persistence import restore_rng_state
-from src.training.services.runtime import build_adamw_optimizer, configure_runtime_reproducibility
+from aads.training.services.persistence import restore_rng_state
+from aads.training.services.runtime import build_adamw_optimizer, configure_runtime_reproducibility
 
 
 def test_configure_runtime_reproducibility_enables_fast_cudnn_when_not_deterministic(monkeypatch):

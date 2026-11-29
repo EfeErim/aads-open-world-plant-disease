@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from src.training.services.traceability import (
+from aads.training.services.traceability import (
     build_experiment_manifest,
     build_optimization_record,
     persist_traceability_artifacts,

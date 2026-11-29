@@ -51,7 +51,7 @@ def test_repository_imports_resolve():
             else:
                 continue
             for module in modules:
-                if module.split(".")[0] not in {"src", "scripts", "experiments"}:
+                if module.split(".")[0] not in {"aads", "scripts", "experiments"}:
                     continue
                 path = ROOT.joinpath(*module.split("."))
                 assert path.with_suffix(".py").is_file() or path.is_dir(), (label, module)

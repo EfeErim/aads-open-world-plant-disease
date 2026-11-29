@@ -2,10 +2,10 @@ from pathlib import Path
 
 from PIL import Image
 
-import src.router.prototype_reconciler as prototype_reconciler
-from src.router.prototype_bank import build_prototype_bank
-from src.router.prototype_reconciler import PrototypeMatch, nearest_target, reconcile_router_handoff, taxonomy_relation
-from src.router.taxonomy_registry import build_taxonomy_registry
+import aads.router.prototype_reconciler as prototype_reconciler
+from aads.router.prototype_bank import build_prototype_bank
+from aads.router.prototype_reconciler import PrototypeMatch, nearest_target, reconcile_router_handoff, taxonomy_relation
+from aads.router.taxonomy_registry import build_taxonomy_registry
 
 
 def _write_image(path: Path, color: tuple[int, int, int]) -> None:

@@ -16,6 +16,16 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from aads.colab.auto_router_adapter_prediction import (  # noqa: E402
+    resolve_router_adapter_handoff,
+    router_handoff_skip_result,
+    run_auto_router_adapter_prediction,
+)
+from aads.colab.router_adapter_inference import run_inference as run_router_inference  # noqa: E402
+from aads.colab.router_adapter_inference import run_inference_batch as run_router_inference_batch  # noqa: E402
+from aads.data.transforms import preprocess_image  # noqa: E402
+from aads.pipeline.inference_payloads import build_router_skipped_analysis, build_success_result  # noqa: E402
+from aads.workflows.inference import InferenceWorkflow  # noqa: E402
 from scripts.demo_checklist.cli import build_parser  # noqa: E402
 from scripts.demo_checklist.handoff_cache import (  # noqa: E402
     _cached_handoff_by_key,
@@ -47,16 +57,6 @@ from scripts.demo_checklist.rows import (  # noqa: E402
     resolve_image_path,
     resolve_prototype_thresholds_from_calibration,
 )
-from src.colab.auto_router_adapter_prediction import (  # noqa: E402
-    resolve_router_adapter_handoff,
-    router_handoff_skip_result,
-    run_auto_router_adapter_prediction,
-)
-from src.colab.router_adapter_inference import run_inference as run_router_inference  # noqa: E402
-from src.colab.router_adapter_inference import run_inference_batch as run_router_inference_batch  # noqa: E402
-from src.data.transforms import preprocess_image  # noqa: E402
-from src.pipeline.inference_payloads import build_router_skipped_analysis, build_success_result  # noqa: E402
-from src.workflows.inference import InferenceWorkflow  # noqa: E402
 
 
 def _cached_handoff(

@@ -5,8 +5,8 @@ import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
-from src.colab import git_utils
-from src.colab import repo_bootstrap as bootstrap
+from aads.colab import git_utils
+from aads.colab import repo_bootstrap as bootstrap
 
 
 def test_resolve_hf_token_reads_colab_secret(monkeypatch):
@@ -54,7 +54,7 @@ def test_maybe_clone_repo_uses_askpass_without_persisting_read_token(tmp_path: P
         askpass_path = Path(observed_env["GIT_ASKPASS"])
         askpass_text = askpass_path.read_text(encoding="utf-8")
         clone_target.mkdir(parents=True, exist_ok=True)
-        (clone_target / "src").mkdir(exist_ok=True)
+        (clone_target / "aads").mkdir(exist_ok=True)
         (clone_target / "config").mkdir(exist_ok=True)
         (clone_target / "scripts").mkdir(exist_ok=True)
         return subprocess.CompletedProcess(command, 0, stdout="")
@@ -242,7 +242,7 @@ def test_mirror_checkpoint_state_to_repo_copies_only_best_checkpoint(tmp_path: P
 
 def test_push_repo_paths_to_github_redacts_token_from_push_errors(tmp_path: Path, monkeypatch):
     repo_root = tmp_path / "repo"
-    for name in ("src", "config", "scripts"):
+    for name in ("aads", "config", "scripts"):
         (repo_root / name).mkdir(parents=True, exist_ok=True)
     runtime_file = repo_root / "data" / "prepared_runtime_datasets" / "grape__fruit" / "split_manifest.json"
     runtime_file.parent.mkdir(parents=True, exist_ok=True)
@@ -285,7 +285,7 @@ def test_push_repo_paths_to_github_redacts_token_from_push_errors(tmp_path: Path
 
 def test_probe_repo_update_status_reports_available_update(tmp_path: Path, monkeypatch):
     repo_root = tmp_path / "repo"
-    for name in ("src", "config", "scripts"):
+    for name in ("aads", "config", "scripts"):
         (repo_root / name).mkdir(parents=True, exist_ok=True)
 
     monkeypatch.setattr(bootstrap, "_git_current_branch", lambda _repo: "master")

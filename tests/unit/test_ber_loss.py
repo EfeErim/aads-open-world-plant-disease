@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from src.training.ber_loss import BERLoss
+from aads.training.ber_loss import BERLoss
 
 
 class TestBERLoss:

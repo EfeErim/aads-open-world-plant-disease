@@ -1,10 +1,10 @@
 from datetime import datetime
 from pathlib import Path
 
-from src.colab.training_helpers import (
+from aads.colab.training_helpers import (
     maybe_auto_disconnect_colab_runtime,
 )
-from src.colab.training_session import (
+from aads.colab.training_session import (
     build_notebook_completion_report,
     build_notebook_run_dir,
     build_notebook_run_id,
@@ -181,7 +181,7 @@ def test_maybe_auto_disconnect_colab_runtime_calls_unassign_when_ready(tmp_path:
             calls.append("unassign")
 
     monkeypatch.setattr(
-        "src.colab.training_helpers._resolve_colab_runtime_api",
+        "aads.colab.training_helpers._resolve_colab_runtime_api",
         lambda: _FakeRuntime(),
     )
 
@@ -225,7 +225,7 @@ def test_build_notebook_run_dir_groups_by_crop_and_part(tmp_path: Path):
 def test_resolve_colab_runtime_api_returns_none_outside_colab(monkeypatch):
     import sys
 
-    from src.colab.training_session import _resolve_colab_runtime_api
+    from aads.colab.training_session import _resolve_colab_runtime_api
 
     monkeypatch.setitem(sys.modules, "google.colab", None)
 

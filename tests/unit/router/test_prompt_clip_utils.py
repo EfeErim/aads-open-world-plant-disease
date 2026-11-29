@@ -1,6 +1,6 @@
 import torch
 
-from src.router.prompt_clip_utils import (
+from aads.router.prompt_clip_utils import (
     TURKEY_PRIORITY_CROP_ALIASES,
     TURKEY_PRIORITY_CROP_PARTS,
     TURKEY_PRIORITY_TOP_10_CROPS,

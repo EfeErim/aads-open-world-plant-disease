@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from src.pipeline import adapter_discovery as ad
+from aads.pipeline import adapter_discovery as ad
 
 
 def make_adapter_bundle(root: Path, crop: str, part: str) -> Path:

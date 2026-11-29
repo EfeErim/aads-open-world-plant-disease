@@ -46,14 +46,14 @@ if not CLONE_TARGET.exists():
     subprocess.run(['git', 'clone', '--depth', '1', clone_url, str(CLONE_TARGET)], check=True)
 
 try:
-    from src.colab.repo_bootstrap import _ensure_repo_root_for_update_check
+    from aads.colab.repo_bootstrap import _ensure_repo_root_for_update_check
     repo_root_for_update_check = _ensure_repo_root_for_update_check()
 except Exception:
     repo_root_for_update_check = None
 
 # [CHECK] First cell: bootstrap contract
 from scripts.notebook_helpers.nb3_smoke_test_helpers import run_access_check_nb3
-from src.colab.notebooks_bootstrap import run_notebook_bootstrap
+from aads.colab.notebooks_bootstrap import run_notebook_bootstrap
 
 BOOTSTRAP = run_notebook_bootstrap("Notebook 3: Adapter Smoke Test")
 ROOT = BOOTSTRAP["ROOT"]

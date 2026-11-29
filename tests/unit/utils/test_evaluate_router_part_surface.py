@@ -1,8 +1,8 @@
 from pathlib import Path
 
+from aads.shared.coercion import coerce_float
+from aads.shared.contracts import RouterAnalysisResult
 from scripts import evaluate_router_part_surface as eval_script
-from src.shared.coercion import coerce_float
-from src.shared.contracts import RouterAnalysisResult
 
 
 def test_discover_eval_samples_normalizes_part_alias_and_filters_images(tmp_path: Path):

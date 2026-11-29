@@ -1,4 +1,4 @@
-from src.router.pipeline_flow_utils import (
+from aads.router.pipeline_flow_utils import (
     resolve_active_analyzer,
     resolve_effective_max_detections,
 )

@@ -3,11 +3,11 @@ from pathlib import Path
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from src.training.services.ood_benchmark import (
+from aads.training.services.ood_benchmark import (
     _build_benchmark_summary_payload,
     run_leave_one_class_out_benchmark,
 )
-from src.training.types import EvaluationArtifactsPayload, ValidationReport
+from aads.training.types import EvaluationArtifactsPayload, ValidationReport
 
 
 class ToyDataset(Dataset):
@@ -105,7 +105,7 @@ def _build_loaders(classes, *, train_items=3, eval_items=5):
 
 def test_run_leave_one_class_out_benchmark_writes_aggregate_artifacts(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        "src.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
+        "aads.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
         _fake_evaluate_model_with_artifact_metrics,
     )
 
@@ -161,7 +161,7 @@ def test_run_leave_one_class_out_benchmark_auto_selects_best_method(monkeypatch,
         )
 
     monkeypatch.setattr(
-        "src.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
+        "aads.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
         _energy_wins,
     )
 
@@ -198,7 +198,7 @@ def test_run_leave_one_class_out_benchmark_auto_selects_best_method(monkeypatch,
 
 def test_run_leave_one_class_out_benchmark_fails_when_class_count_is_too_small(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        "src.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
+        "aads.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
         _fake_evaluate_model_with_artifact_metrics,
     )
 
@@ -222,7 +222,7 @@ def test_run_leave_one_class_out_benchmark_fails_when_class_count_is_too_small(m
 
 def test_run_leave_one_class_out_benchmark_resumes_completed_folds(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        "src.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
+        "aads.training.services.ood_benchmark.evaluate_model_with_artifact_metrics",
         _fake_evaluate_model_with_artifact_metrics,
     )
 

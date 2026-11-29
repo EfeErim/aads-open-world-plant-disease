@@ -1,4 +1,4 @@
-from src.router.runtime_settings import build_sam3_runtime_settings, resolve_sam3_stage_order
+from aads.router.runtime_settings import build_sam3_runtime_settings, resolve_sam3_stage_order
 
 
 def _policy_value_from(mapping):

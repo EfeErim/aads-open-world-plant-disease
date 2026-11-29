@@ -8,7 +8,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.training.continual_sd_lora import ContinualSDLoRAConfig, ContinualSDLoRATrainer
+from aads.training.continual_sd_lora import ContinualSDLoRAConfig, ContinualSDLoRATrainer
 
 
 def _trainer(**overrides) -> ContinualSDLoRATrainer:

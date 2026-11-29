@@ -4,8 +4,8 @@
 import os
 from pathlib import Path
 
-from src.core.config_manager import get_config
-from src.pipeline.adapter_release import prepare_notebook_adapter_root
+from aads.core.config_manager import get_config
+from aads.pipeline.adapter_release import prepare_notebook_adapter_root
 
 cell_script_root = Path(str(globals().get("__notebook_cell_script_root__", ""))).resolve()
 repo_root = cell_script_root.parents[1] if cell_script_root.name == "notebook_cells" else Path.cwd().resolve()

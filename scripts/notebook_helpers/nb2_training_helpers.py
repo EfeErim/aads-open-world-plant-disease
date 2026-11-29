@@ -5,8 +5,8 @@ from pathlib import Path
 
 def run_access_check_nb2(ROOT: Path, print_fn=print) -> dict:
     """Check training model access."""
-    from src.colab.repo_bootstrap import collect_notebook_access_report, print_notebook_access_report
-    from src.core.config_manager import get_config
+    from aads.colab.repo_bootstrap import collect_notebook_access_report, print_notebook_access_report
+    from aads.core.config_manager import get_config
 
     CONFIG = get_config(environment='colab')
     BACKBONE_MODEL_NAME = str(dict(dict(CONFIG.get('training', {})).get('continual', {})).get('backbone', {}).get('model_name', '')).strip()

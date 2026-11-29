@@ -4,10 +4,10 @@ from pathlib import Path
 
 import torch
 
-from src.adapter.independent_crop_adapter import IndependentCropAdapter
-from src.core.config_manager import ConfigurationManager
-from src.training.session import ContinualTrainingSession
-from src.training.types import TrainingCheckpointPayload
+from aads.adapter.independent_crop_adapter import IndependentCropAdapter
+from aads.core.config_manager import ConfigurationManager
+from aads.training.session import ContinualTrainingSession
+from aads.training.types import TrainingCheckpointPayload
 
 
 def test_colab_config_contains_minimal_contract():
@@ -24,7 +24,7 @@ def test_colab_config_contains_minimal_contract():
 
 
 def test_adapter_metadata_roundtrip_without_model_download(monkeypatch, tmp_path):
-    from src.adapter import independent_crop_adapter as adapter_module
+    from aads.adapter import independent_crop_adapter as adapter_module
 
     class FakeTrainerConfig:
         @classmethod
@@ -134,7 +134,7 @@ def test_adapter_metadata_roundtrip_without_model_download(monkeypatch, tmp_path
 
 
 def test_training_checkpoint_roundtrip_without_model_download(monkeypatch, tmp_path):
-    from src.adapter import independent_crop_adapter as adapter_module
+    from aads.adapter import independent_crop_adapter as adapter_module
 
     class FakeTrainerConfig:
         @classmethod

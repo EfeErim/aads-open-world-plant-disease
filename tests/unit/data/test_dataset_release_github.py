@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.data.dataset_release_github import (
+from aads.data.dataset_release_github import (
     fetch_dataset_release,
     materialize_dataset_release,
     preflight_dataset_release,
@@ -108,7 +108,7 @@ def test_fetch_rejects_truncated_asset(tmp_path: Path) -> None:
 def test_preflight_rejects_insufficient_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     manifest_path = _manifest_copy(tmp_path)
     monkeypatch.setattr(
-        "src.data.dataset_release_github.shutil.disk_usage",
+        "aads.data.dataset_release_github.shutil.disk_usage",
         lambda path: SimpleNamespace(total=100, used=99, free=1),
     )
     with pytest.raises(RuntimeError, match="workspace capacity"):

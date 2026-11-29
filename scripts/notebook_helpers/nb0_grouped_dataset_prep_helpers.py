@@ -10,15 +10,15 @@ matplotlib.use("Agg")
 
 import torch
 
-from src.colab.git_utils import mirror_checkpoint_state_to_repo, mirror_path_to_repo
-from src.colab.live_telemetry import ColabLiveTelemetry
-from src.colab.repo_bootstrap import export_current_colab_notebook
-from src.core.config_manager import ConfigurationManager
-from src.data.dataset_release_runtime import (
+from aads.colab.git_utils import mirror_checkpoint_state_to_repo, mirror_path_to_repo
+from aads.colab.live_telemetry import ColabLiveTelemetry
+from aads.colab.repo_bootstrap import export_current_colab_notebook
+from aads.core.config_manager import ConfigurationManager
+from aads.data.dataset_release_runtime import (
     fetch_materialize_dataset_release,
     resolve_dataset_release_manifest,
 )
-from src.data.grouped_runtime_dataset_preparation import resolve_safe_embedding_batch_size
+from aads.data.grouped_runtime_dataset_preparation import resolve_safe_embedding_batch_size
 
 
 def init_run_environment(ROOT: Path) -> dict:
@@ -148,11 +148,11 @@ def _prompt_yes_no(prompt: str, default_value: bool = True) -> bool:
 
 def run_dataset_audit(ROOT: Path, STATE: dict, TELEMETRY: ColabLiveTelemetry, DEVICE: str, EMBEDDING_BATCH_SIZE: int, NEIGHBORS: int, REPO_DATASET_ROOT: str, REPO_DATASET_NAME: str, DATASET_ROOT: str, CROP_NAME: str, PART_NAME: str, PREP_ARTIFACT_ROOT: str, PREP_DINOV3_MODEL_ID: str, PREP_BIOCLIP_MODEL_ID: str, UNDER_MIN_EVAL_POLICY: dict, IMPORT_FROM_DRIVE: bool = False, DRIVE_DATASET_PATH: str = "", INTERACTIVE_AUDIT_REVIEW: bool = True, MAX_INTERACTIVE_REVIEW_ITEMS: int = 25) -> tuple[dict, str, str]:
     """Run dataset audit and return STATE updates and resolved values."""
+    from aads.data.dataset_layout import resolve_repo_dataset_directory
+    from aads.data.grouped_dataset_reporting import build_human_review_packet, format_human_review_packet
+    from aads.data.grouped_runtime_dataset_preparation import build_grouped_dataset_plan
+    from aads.shared.json_utils import write_json
     from scripts.evaluate_dataset_layout import evaluate_layout
-    from src.data.dataset_layout import resolve_repo_dataset_directory
-    from src.data.grouped_dataset_reporting import build_human_review_packet, format_human_review_packet
-    from src.data.grouped_runtime_dataset_preparation import build_grouped_dataset_plan
-    from src.shared.json_utils import write_json
 
     def _resolve_repo_dataset_root(repo_relative_root: str) -> Path:
         raw_repo_relative_root = str(repo_relative_root or "").strip()
@@ -301,8 +301,8 @@ def run_dataset_audit(ROOT: Path, STATE: dict, TELEMETRY: ColabLiveTelemetry, DE
 
 def run_prepare_dataset(ROOT: Path, STATE: dict, TELEMETRY: ColabLiveTelemetry, DEVICE: str, EMBEDDING_BATCH_SIZE: int, NEIGHBORS: int, CROP_NAME: str, PART_NAME: str, PREPARED_CLASS_ROOT: str, CLEANUP_SEED: int, PREP_DINOV3_MODEL_ID: str, PREP_BIOCLIP_MODEL_ID: str, UNDER_MIN_EVAL_POLICY: dict, PREPARE_DATASET_FROM_REPORTS: bool) -> None:
     """Prepare dataset from audit reports."""
+    from aads.data.grouped_runtime_dataset_preparation import build_prepared_dataset_key
     from scripts.prepare_materialization_dataset import prepare_class_root_for_materialization
-    from src.data.grouped_runtime_dataset_preparation import build_prepared_dataset_key
 
     if not STATE.get("validated") or STATE.get("audit_summary") is None:
         raise RuntimeError("Run the dataset audit cell first.")
@@ -387,9 +387,9 @@ def run_materialize_runtime_dataset(
     DATASET_RELEASE_CACHE_ROOT: str = ".runtime_tmp/dataset_release_cache",
     INTERACTIVE_AUDIT_REVIEW: bool = True,
 ) -> None:
-    from src.data.dataset_layout import resolve_repo_dataset_directory
-    from src.data.grouped_dataset_reporting import format_human_review_packet
-    from src.data.grouped_runtime_dataset_preparation import (
+    from aads.data.dataset_layout import resolve_repo_dataset_directory
+    from aads.data.grouped_dataset_reporting import format_human_review_packet
+    from aads.data.grouped_runtime_dataset_preparation import (
         build_prepared_dataset_key,
         materialize_grouped_runtime_dataset,
     )

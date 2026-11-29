@@ -1,8 +1,8 @@
 import pytest
 from PIL import Image
 
-from src.router.roi_helpers import bbox_area_ratio, sanitize_bbox
-from src.router.roi_pipeline import (
+from aads.router.roi_helpers import bbox_area_ratio, sanitize_bbox
+from aads.router.roi_pipeline import (
     RoiClassificationHooks,
     collect_sam3_roi_candidates,
     finalize_sam3_roi_candidate,

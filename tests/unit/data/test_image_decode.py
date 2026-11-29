@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from src.data.datasets import CropDataset
+from aads.data.datasets import CropDataset
 
 
 def test_decode_applies_exif_orientation_and_returns_rgb(tmp_path: Path):

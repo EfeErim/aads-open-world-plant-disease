@@ -1,7 +1,7 @@
 from PIL import Image
 
-from src.core.config_manager import ConfigurationManager
-from src.pipeline.router_adapter_runtime import RouterAdapterRuntime
+from aads.core.config_manager import ConfigurationManager
+from aads.pipeline.router_adapter_runtime import RouterAdapterRuntime
 
 
 class FakeRouter:

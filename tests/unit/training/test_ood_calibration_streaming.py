@@ -2,9 +2,9 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.ood.continual_ood import ContinualOODDetector
-from src.training.config import ContinualSDLoRAConfig
-from src.training.continual_sd_lora import ContinualSDLoRATrainer
+from aads.ood.continual_ood import ContinualOODDetector
+from aads.training.config import ContinualSDLoRAConfig
+from aads.training.continual_sd_lora import ContinualSDLoRATrainer
 
 
 class _IdentityModule(nn.Module):

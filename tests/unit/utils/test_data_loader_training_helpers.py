@@ -3,8 +3,8 @@ from pathlib import Path
 import pytest
 import torch
 
-import src.data.datasets as datasets
-from src.data.loaders import create_training_loaders
+import aads.data.datasets as datasets
+from aads.data.loaders import create_training_loaders
 from tests.utils.test_helpers import make_image
 
 
@@ -24,7 +24,7 @@ class DummyCropDataset:
 
 
 def test_create_training_loaders_uses_dict_collation(monkeypatch):
-    monkeypatch.setattr("src.data.loaders.CropDataset", DummyCropDataset)
+    monkeypatch.setattr("aads.data.loaders.CropDataset", DummyCropDataset)
 
     loaders = create_training_loaders(
         data_dir='unused',

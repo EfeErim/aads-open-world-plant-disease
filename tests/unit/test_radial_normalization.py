@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from src.ood.radial_normalization import auto_tune_beta, radial_l2_normalize
+from aads.ood.radial_normalization import auto_tune_beta, radial_l2_normalize
 
 
 class TestRadialL2Normalize:

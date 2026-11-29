@@ -1,7 +1,7 @@
 from types import SimpleNamespace
 
-from src.colab.training_helpers import calibrate_notebook_ood_policy, select_notebook_ood_policy
-from src.training.types import EvaluationArtifactsPayload, ValidationReport
+from aads.colab.training_helpers import calibrate_notebook_ood_policy, select_notebook_ood_policy
+from aads.training.types import EvaluationArtifactsPayload, ValidationReport
 
 
 class _Dataset:
@@ -76,7 +76,7 @@ def test_select_notebook_ood_policy_uses_only_ood_dev_for_auto_selection(monkeyp
         calls.append((actual_trainer, id_loader, ood_loader))
         return _evaluation()
 
-    monkeypatch.setattr("src.training.validation.evaluate_model_with_artifact_metrics", _evaluate)
+    monkeypatch.setattr("aads.training.validation.evaluate_model_with_artifact_metrics", _evaluate)
 
     result = select_notebook_ood_policy(
         trainer=trainer,
@@ -98,7 +98,7 @@ def test_select_notebook_ood_policy_does_not_tune_on_final_ood_without_dev(monke
     def _unexpected_evaluation(*_args, **_kwargs):
         raise AssertionError("final OOD evidence must not be used for selection")
 
-    monkeypatch.setattr("src.training.validation.evaluate_model_with_artifact_metrics", _unexpected_evaluation)
+    monkeypatch.setattr("aads.training.validation.evaluate_model_with_artifact_metrics", _unexpected_evaluation)
 
     result = select_notebook_ood_policy(
         trainer=trainer,
@@ -129,7 +129,7 @@ def test_calibrate_notebook_ood_policy_records_selection_in_export_metadata(monk
     val_loader = _Loader("val")
     ood_dev_loader = _Loader("ood_dev")
     monkeypatch.setattr(
-        "src.training.validation.evaluate_model_with_artifact_metrics",
+        "aads.training.validation.evaluate_model_with_artifact_metrics",
         lambda _trainer, _id_loader, *, ood_loader: _evaluation(),
     )
 

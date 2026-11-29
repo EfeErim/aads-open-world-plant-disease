@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from src.data.dataset_release import (
+from aads.data.dataset_release import (
     DatasetContractError,
     DatasetResourceLimits,
     canonical_sha256,

@@ -8,10 +8,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 
 _CLI_HELP = """
-import src.app.cli
+import aads.app.cli
 sys.argv = ['cli', 'inference', '--help']
 try:
-    src.app.cli.main()
+    aads.app.cli.main()
 except SystemExit:
     pass
 """
@@ -20,8 +20,8 @@ except SystemExit:
 @pytest.mark.parametrize(
     ("setup", "forbidden"),
     [
-        ("import src.workflows.inference", ["src.training.continual_sd_lora", "peft", "sklearn"]),
-        (_CLI_HELP, ["src.training.continual_sd_lora", "src.workflows.training"]),
+        ("import aads.workflows.inference", ["aads.training.continual_sd_lora", "peft", "sklearn"]),
+        (_CLI_HELP, ["aads.training.continual_sd_lora", "aads.workflows.training"]),
     ],
     ids=["inference_workflow", "cli_inference_help"],
 )

@@ -2,9 +2,9 @@
 # Keep notebook execute-only cells thin; edit behavior here.
 
 with TELEMETRY.capture_cell_output("Cell 3b: Update and Access Check"):
-    from src.colab.repo_bootstrap import collect_notebook_access_report, print_notebook_access_report
-    from src.data.dataset_release_runtime import DatasetReleaseAccessBlocker
-    from src.pipeline.adapter_release import resolve_token
+    from aads.colab.repo_bootstrap import collect_notebook_access_report, print_notebook_access_report
+    from aads.data.dataset_release_runtime import DatasetReleaseAccessBlocker
+    from aads.pipeline.adapter_release import resolve_token
 
     access_report = collect_notebook_access_report(
         repo_root=ROOT,

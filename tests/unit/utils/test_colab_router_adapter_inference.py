@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from src.colab import router_adapter_inference as router_script
-from src.shared.contracts import RouterAnalysisResult, RouterDetection
+from aads.colab import router_adapter_inference as router_script
+from aads.shared.contracts import RouterAnalysisResult, RouterDetection
 
 
 class _FakeImage:

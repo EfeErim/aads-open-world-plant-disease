@@ -11,14 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.data.dataset_release_runtime import DEFAULT_MATERIALIZED_DATASET_ROOT  # noqa: E402
-from src.router.prototype_bank import (  # noqa: E402
+from aads.data.dataset_release_runtime import DEFAULT_MATERIALIZED_DATASET_ROOT  # noqa: E402
+from aads.router.prototype_bank import (  # noqa: E402
     DEFAULT_BACKEND,
     build_prototype_bank,
     write_prototype_bank,
     write_router_prototype_summary,
 )
-from src.router.taxonomy_registry import (  # noqa: E402
+from aads.router.taxonomy_registry import (  # noqa: E402
     build_taxonomy_registry,
     now_utc_timestamp,
     write_taxonomy_registry,

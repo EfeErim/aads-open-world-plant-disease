@@ -1,9 +1,9 @@
 
-from src.training.services.metrics import (
+from aads.training.services.metrics import (
     build_production_readiness,
     compute_plan_metrics,
 )
-from src.training.services.reporting import persist_validation_artifacts
+from aads.training.services.reporting import persist_validation_artifacts
 
 
 def test_compute_plan_metrics_reports_fpr_at_95_tpr():

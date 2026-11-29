@@ -1,4 +1,4 @@
-from src.ood.behavioral_acceptance import build_behavioral_acceptance, build_behavioral_dev_report
+from aads.ood.behavioral_acceptance import build_behavioral_acceptance, build_behavioral_dev_report
 
 
 def _rows(*, forced_answers: int = 0, id_rejections: int = 0) -> list[dict]:

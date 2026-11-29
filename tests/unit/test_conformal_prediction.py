@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from src.ood.conformal_prediction import (
+from aads.ood.conformal_prediction import (
     build_prediction_set,
     calibrate_conformal_qhat,
     calibrate_prediction_set_qhat,
@@ -148,7 +148,7 @@ class TestScoreAllClasses:
 
 class TestBuildPredictionSet:
     def _make_stats(self):
-        from src.ood.continual_ood import ClassCalibration
+        from aads.ood.continual_ood import ClassCalibration
         return {
             0: ClassCalibration(
                 mean=torch.zeros(8), var=torch.ones(8),

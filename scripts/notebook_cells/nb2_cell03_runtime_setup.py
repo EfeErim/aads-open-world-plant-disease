@@ -48,8 +48,8 @@ def _infer_part_name_from_dataset_name(dataset_name: str) -> str:
     return "_".join(tokens[1:]) or "unspecified"
 
 # Imports for training notebook setup
-from src.colab.git_utils import mirror_checkpoint_state_to_repo, mirror_path_to_repo
-from src.colab.repo_bootstrap import (
+from aads.colab.git_utils import mirror_checkpoint_state_to_repo, mirror_path_to_repo
+from aads.colab.repo_bootstrap import (
     export_current_colab_notebook,
     install_colab_requirements,
     login_and_check_hf_token,
@@ -60,11 +60,11 @@ from src.colab.repo_bootstrap import (
     running_in_colab,
 )
 
-from src.colab.checkpointing import TrainingCheckpointManager
-from src.colab.live_telemetry import ColabLiveTelemetry
-from src.core.config_manager import ConfigurationManager
-from src.shared.adapter_paths import build_adapter_bundle_root
-from src.colab.training_session import build_notebook_run_dir, build_notebook_run_id
+from aads.colab.checkpointing import TrainingCheckpointManager
+from aads.colab.live_telemetry import ColabLiveTelemetry
+from aads.core.config_manager import ConfigurationManager
+from aads.shared.adapter_paths import build_adapter_bundle_root
+from aads.colab.training_session import build_notebook_run_dir, build_notebook_run_id
 
 # Install Colab requirements if running in Colab
 IN_COLAB = running_in_colab()

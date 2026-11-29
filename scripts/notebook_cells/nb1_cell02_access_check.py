@@ -1,8 +1,8 @@
 # Auto-extracted from colab_notebooks/1_identify_crop_part_with_router.ipynb cell 2.
 # Keep notebook execute-only cells thin; edit behavior here.
 
-from src.core.config_manager import get_config
-from src.colab.repo_bootstrap import collect_notebook_access_report, print_notebook_access_report
+from aads.core.config_manager import get_config
+from aads.colab.repo_bootstrap import collect_notebook_access_report, print_notebook_access_report
 
 CONFIG_FOR_ACCESS = get_config(environment='colab')
 ROUTER_VLM_CFG = dict(dict(CONFIG_FOR_ACCESS.get('router', {})).get('vlm', {}))

@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from src.core import config_manager
-from src.core.config_manager import DEFAULT_CONFIG_DIR, ConfigurationManager, get_config
+from aads.core import config_manager
+from aads.core.config_manager import DEFAULT_CONFIG_DIR, ConfigurationManager, get_config
 
 REPO_CONFIG_DIR = Path(__file__).resolve().parents[3] / "config"
 

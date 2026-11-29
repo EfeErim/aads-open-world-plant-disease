@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-import src.pipeline.adapter_release as adapter_release
-from src.pipeline.adapter_release import (
+import aads.pipeline.adapter_release as adapter_release
+from aads.pipeline.adapter_release import (
     RELEASE_SCHEMA,
     fetch_adapter_release,
     prepare_notebook_adapter_root,

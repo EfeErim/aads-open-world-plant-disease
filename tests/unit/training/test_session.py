@@ -2,9 +2,9 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.training.config import ContinualSDLoRAConfig
-from src.training.continual_sd_lora import ContinualSDLoRATrainer
-from src.training.session import ContinualTrainingSession
+from aads.training.config import ContinualSDLoRAConfig
+from aads.training.continual_sd_lora import ContinualSDLoRATrainer
+from aads.training.session import ContinualTrainingSession
 
 
 class IdentityModule(nn.Module):

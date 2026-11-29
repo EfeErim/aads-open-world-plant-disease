@@ -5,8 +5,8 @@ import pytest
 import torch
 from PIL import Image
 
-from src.router import clip_runtime, sam3_runtime
-from src.router.router_pipeline import RouterPipeline
+from aads.router import clip_runtime, sam3_runtime
+from aads.router.router_pipeline import RouterPipeline
 
 
 class FakeTokenizer:

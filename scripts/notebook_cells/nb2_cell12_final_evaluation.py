@@ -4,14 +4,14 @@
 with TELEMETRY.capture_cell_output("Cell 9: Final Evaluation"):
     import json
     from datetime import datetime, timezone
-    from src.colab.training_helpers import (
+    from aads.colab.training_helpers import (
         print_notebook_optimization_campaign_status,
         resolve_notebook_optimization_campaign,
         select_notebook_ood_policy,
         summarize_notebook_optimization_campaign,
     )
-    from src.adapter.independent_crop_adapter import IndependentCropAdapter
-    from src.colab.training_session import (
+    from aads.adapter.independent_crop_adapter import IndependentCropAdapter
+    from aads.colab.training_session import (
         merge_training_summary_fields,
         notebook_artifact_root,
         persist_behavioral_acceptance_artifact,
@@ -20,9 +20,9 @@ with TELEMETRY.capture_cell_output("Cell 9: Final Evaluation"):
         persist_training_run_context_artifact,
         persist_validation_artifacts,
     )
-    from src.training.services.ood_benchmark import run_leave_one_class_out_benchmark
-    from src.training.services.ood_score_selection import apply_primary_score_method_to_evaluation
-    from src.training.validation import evaluate_model_with_artifact_metrics
+    from aads.training.services.ood_benchmark import run_leave_one_class_out_benchmark
+    from aads.training.services.ood_score_selection import apply_primary_score_method_to_evaluation
+    from aads.training.validation import evaluate_model_with_artifact_metrics
 
     if STATE.get("adapter") is None or STATE.get("loaders") is None:
         raise RuntimeError("Run the engine init cell first.")
@@ -47,7 +47,7 @@ with TELEMETRY.capture_cell_output("Cell 9: Final Evaluation"):
     notebook_config.setdefault("training", {})["continual"] = json.loads(json.dumps(STATE["continual_config"]))
     evaluation_cfg = notebook_config.get("training", {}).get("continual", {}).get("evaluation", {})
     artifact_root = notebook_artifact_root(ROOT)
-    from src.workflows.run_metadata import collect_dataset_manifest_context
+    from aads.workflows.run_metadata import collect_dataset_manifest_context
 
     persist_training_run_context_artifact(
         root=ROOT,
@@ -287,8 +287,8 @@ with TELEMETRY.capture_cell_output("Cell 9: Final Evaluation"):
         )
         print("[DONE] Frozen winner evaluated once on held-out ID test and OOD test.")
 
-from src.colab.training_helpers import maybe_auto_disconnect_colab_runtime, print_notebook_optimization_campaign_status, resolve_notebook_optimization_campaign, summarize_notebook_optimization_campaign
-from src.colab.training_session import build_notebook_completion_report, merge_training_summary_fields
+from aads.colab.training_helpers import maybe_auto_disconnect_colab_runtime, print_notebook_optimization_campaign_status, resolve_notebook_optimization_campaign, summarize_notebook_optimization_campaign
+from aads.colab.training_session import build_notebook_completion_report, merge_training_summary_fields
 
 REPO_RUN_EXPORTS = save_run_outputs_to_repo()
 effective_params = dict(STATE.get("effective_params") or {})

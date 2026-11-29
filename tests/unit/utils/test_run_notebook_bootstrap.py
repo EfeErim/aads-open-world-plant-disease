@@ -1,7 +1,7 @@
 from pathlib import Path
 
-from src.colab import notebooks_bootstrap
-from src.colab import repo_bootstrap as colab_repo_bootstrap
+from aads.colab import notebooks_bootstrap
+from aads.colab import repo_bootstrap as colab_repo_bootstrap
 
 
 def test_run_notebook_bootstrap_does_not_fail_when_update_check_is_unavailable(monkeypatch):

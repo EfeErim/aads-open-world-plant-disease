@@ -10,7 +10,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from src.shared.hash_utils import sha256_file
+from aads.shared.hash_utils import sha256_file
 
 SUPPORTED_TARGETS = {
     "apricot__fruit",

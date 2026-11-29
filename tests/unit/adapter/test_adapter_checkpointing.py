@@ -4,11 +4,11 @@ import numpy as np
 import pytest
 import torch
 
-from src.adapter import independent_crop_adapter as adapter_module
-from src.adapter.checkpointing import normalize_trainer_config
-from src.adapter.independent_crop_adapter import IndependentCropAdapter
-from src.training.services.persistence import capture_rng_state
-from src.training.types import TrainingCheckpointPayload
+from aads.adapter import independent_crop_adapter as adapter_module
+from aads.adapter.checkpointing import normalize_trainer_config
+from aads.adapter.independent_crop_adapter import IndependentCropAdapter
+from aads.training.services.persistence import capture_rng_state
+from aads.training.types import TrainingCheckpointPayload
 
 
 class FakeTrainerConfig:

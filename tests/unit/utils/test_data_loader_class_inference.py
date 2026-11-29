@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.data.datasets import CropDataset, infer_crop_classes_from_layout
+from aads.data.datasets import CropDataset, infer_crop_classes_from_layout
 from tests.utils.test_helpers import make_image
 
 

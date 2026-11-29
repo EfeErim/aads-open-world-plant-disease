@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from src.router.taxonomy_registry import build_taxonomy_registry, discover_dataset_targets
+from aads.router.taxonomy_registry import build_taxonomy_registry, discover_dataset_targets
 
 
 def _write_text(path: Path, value: str = "x") -> None:

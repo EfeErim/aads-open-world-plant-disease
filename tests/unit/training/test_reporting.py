@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from src.training.services.reporting import (
+from aads.training.services.reporting import (
     persist_batch_metrics_artifacts,
     persist_behavioral_acceptance_artifact,
     persist_behavioral_dev_report_artifact,

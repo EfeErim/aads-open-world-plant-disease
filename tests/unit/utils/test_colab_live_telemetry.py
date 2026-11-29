@@ -4,7 +4,7 @@ import sys
 
 import pytest
 
-from src.colab.live_telemetry import ColabLiveTelemetry
+from aads.colab.live_telemetry import ColabLiveTelemetry
 
 
 def test_live_telemetry_writes_events_logs_and_artifacts(tmp_path):
@@ -139,8 +139,8 @@ def test_capture_cell_output_persists_output_on_exception(tmp_path):
 def test_live_telemetry_spools_locally_when_drive_mount_is_missing(tmp_path, monkeypatch):
     drive_root = tmp_path / "drive"
     local_root = tmp_path / "local"
-    monkeypatch.setattr("src.colab.live_telemetry._requires_google_drive_mount", lambda path: True)
-    monkeypatch.setattr("src.colab.live_telemetry._google_drive_is_mounted", lambda: False)
+    monkeypatch.setattr("aads.colab.live_telemetry._requires_google_drive_mount", lambda path: True)
+    monkeypatch.setattr("aads.colab.live_telemetry._google_drive_is_mounted", lambda: False)
 
     telemetry = ColabLiveTelemetry(
         notebook_name="nb2",
@@ -186,7 +186,7 @@ def test_live_telemetry_starts_fresh_when_spool_state_files_are_corrupt(tmp_path
 def test_requires_google_drive_mount_falls_back_when_path_cannot_be_resolved(monkeypatch):
     from pathlib import Path
 
-    from src.colab import live_telemetry
+    from aads.colab import live_telemetry
 
     def _raise(self, strict=False):
         raise OSError("unresolvable")

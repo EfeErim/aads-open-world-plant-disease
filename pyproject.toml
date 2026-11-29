@@ -21,13 +21,13 @@ inference = ["open-clip-torch~=3.3.0"]
 Repository = "https://github.com/EfeErim/aads-open-world-plant-disease"
 
 [project.scripts]
-aads = "src.app.cli:main"
+aads = "aads.app.cli:main"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 
 [tool.setuptools.packages.find]
-include = ["src*"]
+include = ["aads*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -55,5 +55,5 @@ ignore = ["E501"]
 # excepts are allowed here. Everything else must catch specific exception types.
 "scripts/notebook_cells/*.py" = ["E402", "F401", "F821", "I001", "BLE001"]
 "scripts/notebook_helpers/*.py" = ["BLE001"]
-"src/colab/*.py" = ["BLE001"]
+"aads/colab/*.py" = ["BLE001"]
 "scripts/evaluate_router_surface.py" = ["E402"]

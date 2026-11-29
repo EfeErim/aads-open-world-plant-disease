@@ -1,4 +1,4 @@
-from src.training.services.optimization import (
+from aads.training.services.optimization import (
     build_bayesian_recommendations,
     build_pareto_frontiers,
 )

@@ -1,13 +1,13 @@
 from PIL import Image
 
-from src.router.runtime_surface import (
+from aads.router.runtime_surface import (
     coerce_non_negative_int,
     normalize_router_analysis_result,
     resolve_request_options,
     resolve_router_analyzer,
     resolve_runtime_controls,
 )
-from src.shared.contracts import RouterAnalysisResult, RouterRequestOptions
+from aads.shared.contracts import RouterAnalysisResult, RouterRequestOptions
 
 
 def test_resolve_runtime_controls_normalizes_router_surface():

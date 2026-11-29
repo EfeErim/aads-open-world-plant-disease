@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.shared.json_utils import deep_merge, read_json_dict, write_json
+from aads.shared.json_utils import deep_merge, read_json_dict, write_json
 
 
 def test_deep_merge_keeps_inputs_immutable():

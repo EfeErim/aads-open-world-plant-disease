@@ -229,7 +229,7 @@ manifest records `production_ready: false`. Source:
   rejection ranges from 3.4% to 14.4%.
 - **Validation data has several roles.** The `val` split drives early stopping, OOD statistics, threshold selection
   and conformal calibration, and the code falls back to training data if `val` is empty.
-- **OOD dev/test split is not family-grouped.** It is per-image random within each slice (`src/data/ood_splits.py`), so
+- **OOD dev/test split is not family-grouped.** It is per-image random within each slice (`aads/data/ood_splits.py`), so
   near-duplicates can sit on both sides.
 - **Single seed, no ablations.** Seed 42, no confidence intervals; LogitNorm, Outlier Exposure, multi-scale fusion and
   LoRA rank were not ablated. A linear-probe baseline script exists (Notebook 9,

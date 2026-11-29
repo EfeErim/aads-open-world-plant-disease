@@ -13,11 +13,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from aads.router.prototype_calibration import ScoredRow, calibrate, has_runtime_policy  # noqa: E402
+from aads.router.prototype_reconciler import nearest_target  # noqa: E402
+from aads.shared.hash_utils import sha256_file  # noqa: E402
+from aads.shared.json_utils import read_json, write_json  # noqa: E402
 from scripts.run_demo_checklist import parse_manifest_rows, resolve_image_path  # noqa: E402
-from src.router.prototype_calibration import ScoredRow, calibrate, has_runtime_policy  # noqa: E402
-from src.router.prototype_reconciler import nearest_target  # noqa: E402
-from src.shared.hash_utils import sha256_file  # noqa: E402
-from src.shared.json_utils import read_json, write_json  # noqa: E402
 
 
 def _parse_float_grid(value: str, default: tuple[float, ...]) -> tuple[float, ...]:

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-import src.app.cli as cli
+import aads.app.cli as cli
 
 
 class _FakeImage:
@@ -17,7 +17,7 @@ class _FakeImage:
 
 
 def test_cli_inference_dispatches_workflow(monkeypatch, capsys, tmp_path: Path):
-    import src.workflows.inference as inference_module
+    import aads.workflows.inference as inference_module
 
     calls: dict[str, object] = {}
     fake_image = _FakeImage()
@@ -117,7 +117,7 @@ def test_cli_inference_dispatches_workflow(monkeypatch, capsys, tmp_path: Path):
 
 
 def test_cli_training_dispatches_workflow(monkeypatch, capsys, tmp_path: Path):
-    import src.workflows.training as training_module
+    import aads.workflows.training as training_module
 
     calls: dict[str, object] = {}
 
@@ -195,7 +195,7 @@ def test_cli_training_dispatches_workflow(monkeypatch, capsys, tmp_path: Path):
 
 
 def test_cli_inference_reports_an_unreadable_image_as_invalid_input(monkeypatch, capsys, tmp_path: Path):
-    import src.workflows.inference as inference_module
+    import aads.workflows.inference as inference_module
 
     def _no_workflow(**_kwargs):
         raise AssertionError("the workflow must not load for an unreadable image")

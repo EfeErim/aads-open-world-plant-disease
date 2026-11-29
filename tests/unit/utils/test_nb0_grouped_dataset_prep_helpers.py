@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
+from aads.data import dataset_release_runtime
 from scripts.notebook_helpers import nb0_grouped_dataset_prep_helpers as nb0
-from src.data import dataset_release_runtime
 
 
 class _FakeTelemetry:
@@ -31,7 +31,7 @@ def test_runtime_materialization_uses_copy_for_portable_prepared_dataset(tmp_pat
         return Path(kwargs["runtime_root"])
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation.materialize_grouped_runtime_dataset",
+        "aads.data.grouped_runtime_dataset_preparation.materialize_grouped_runtime_dataset",
         _fake_materialize_grouped_runtime_dataset,
     )
     monkeypatch.setattr(

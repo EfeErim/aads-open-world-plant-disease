@@ -1,7 +1,7 @@
 import pytest
 import torch
 
-from src.adapter.multi_scale_fusion import MultiScaleFeatureFusion, select_multiscale_features
+from aads.adapter.multi_scale_fusion import MultiScaleFeatureFusion, select_multiscale_features
 
 
 def test_select_multiscale_features_clamps_indices():

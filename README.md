@@ -77,20 +77,20 @@ design, per-adapter failures, literature and limits.
 
 | Area | Entry point |
 |---|---|
-| Inference | [`src/workflows/inference.py`](src/workflows/inference.py) |
-| Training | [`src/workflows/training.py`](src/workflows/training.py) |
-| Crop/part routing | [`src/router/router_pipeline.py`](src/router/router_pipeline.py) |
-| Router-to-adapter handoff | [`src/pipeline/router_adapter_runtime.py`](src/pipeline/router_adapter_runtime.py) |
-| OOD scoring | [`src/ood/continual_ood.py`](src/ood/continual_ood.py) |
+| Inference | [`aads/workflows/inference.py`](aads/workflows/inference.py) |
+| Training | [`aads/workflows/training.py`](aads/workflows/training.py) |
+| Crop/part routing | [`aads/router/router_pipeline.py`](aads/router/router_pipeline.py) |
+| Router-to-adapter handoff | [`aads/pipeline/router_adapter_runtime.py`](aads/pipeline/router_adapter_runtime.py) |
+| OOD scoring | [`aads/ood/continual_ood.py`](aads/ood/continual_ood.py) |
 
-Notebooks run thin cell scripts from `scripts/notebook_cells/` that call `src/`. [Architecture](docs/architecture.md)
+Notebooks run thin cell scripts from `scripts/notebook_cells/` that call `aads/`. [Architecture](docs/architecture.md)
 describes the config, data layouts, decision statuses and output files.
 
 Local development (Python 3.11):
 
 ```bash
 pip install -e ".[dev]"
-ruff check src scripts tests && pytest --runintegration
+ruff check aads scripts tests && pytest --runintegration
 ```
 
 Local inference also needs the router's BioCLIP stage: `pip install -e ".[inference]"`.

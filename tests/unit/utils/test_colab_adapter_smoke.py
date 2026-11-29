@@ -3,8 +3,8 @@ from pathlib import Path
 
 import torch
 
-from src.colab import adapter_smoke as smoke_impl
-from src.colab import adapter_smoke_cli as smoke
+from aads.colab import adapter_smoke as smoke_impl
+from aads.colab import adapter_smoke_cli as smoke
 from tests.utils.test_helpers import make_image
 
 

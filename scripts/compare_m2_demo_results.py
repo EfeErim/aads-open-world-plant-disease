@@ -8,7 +8,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from src.shared.hash_utils import sha256_file
+from aads.shared.hash_utils import sha256_file
 
 DEFAULT_TARGETS = ("tomato__leaf", "tomato__fruit", "apricot__fruit", "strawberry__fruit")
 

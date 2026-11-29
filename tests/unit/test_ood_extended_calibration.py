@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 import torch
 
-from src.ood.continual_ood import ClassCalibration, ContinualOODDetector
+from aads.ood.continual_ood import ClassCalibration, ContinualOODDetector
 
 
 class TestExtendedCalibration:

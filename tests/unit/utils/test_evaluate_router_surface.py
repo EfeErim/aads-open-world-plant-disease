@@ -1,7 +1,7 @@
 from pathlib import Path
 
+from aads.shared.contracts import RouterAnalysisResult, RouterDetection
 from scripts import evaluate_router_surface as eval_script
-from src.shared.contracts import RouterAnalysisResult, RouterDetection
 
 
 def test_discover_eval_samples_parses_full_router_surface(tmp_path: Path):

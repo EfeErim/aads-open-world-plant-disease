@@ -4,9 +4,9 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.training.config import ContinualSDLoRAConfig
-from src.training.continual_sd_lora import ContinualSDLoRATrainer
-from src.training.validation import (
+from aads.training.config import ContinualSDLoRAConfig
+from aads.training.continual_sd_lora import ContinualSDLoRATrainer
+from aads.training.validation import (
     evaluate_model,
     evaluate_model_with_artifact_metrics,
 )
@@ -243,7 +243,7 @@ def test_evaluate_model_keeps_validation_loss_unweighted(monkeypatch):
         recorded["weight"] = weight
         return torch.tensor(0.5)
 
-    monkeypatch.setattr("src.training.validation.torch.nn.functional.cross_entropy", fake_cross_entropy)
+    monkeypatch.setattr("aads.training.validation.torch.nn.functional.cross_entropy", fake_cross_entropy)
 
     report = evaluate_model(
         trainer,

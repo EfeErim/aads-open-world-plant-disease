@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from src.colab import notebooks_bootstrap as nb_bootstrap
-from src.colab.git_utils import build_repo_access_url
+from aads.colab import notebooks_bootstrap as nb_bootstrap
+from aads.colab.git_utils import build_repo_access_url
 
 
 def _make_repo(root: Path) -> Path:
-    for name in ("src", "config", "scripts"):
+    for name in ("aads", "config", "scripts"):
         (root / name).mkdir(parents=True, exist_ok=True)
     return root
 

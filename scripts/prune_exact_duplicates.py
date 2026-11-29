@@ -11,8 +11,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence
 
-from src.data.dataset_layout import IMAGE_EXTENSIONS
-from src.data.grouped_runtime_dataset_preparation import (
+from aads.data.dataset_layout import IMAGE_EXTENSIONS
+from aads.data.grouped_runtime_dataset_preparation import (
     ImageRecord,
     ReviewPair,
     UnionFind,
@@ -21,7 +21,7 @@ from src.data.grouped_runtime_dataset_preparation import (
     _infer_source_like_group,
     _record_preference_key,
 )
-from src.shared.csv_utils import read_csv_rows_from_source
+from aads.shared.csv_utils import read_csv_rows_from_source
 
 DEFAULT_SEED = 42
 VARIANT_SUFFIXES = (

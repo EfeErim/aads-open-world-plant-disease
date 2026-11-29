@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-from src.data.grouped_runtime_dataset_preparation import (
+from aads.data.grouped_runtime_dataset_preparation import (
     _refresh_record_availability,
     build_grouped_dataset_plan,
     materialize_grouped_runtime_dataset,
@@ -46,19 +46,19 @@ def test_build_grouped_dataset_plan_blocks_cross_class_exact_duplicate(tmp_path:
     duplicate_target.write_bytes(image_path.read_bytes())
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_dinov3_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_dinov3_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_bioclip_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_bioclip_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
 
@@ -84,19 +84,19 @@ def test_materialize_grouped_runtime_dataset_writes_runtime_layout(tmp_path: Pat
         _write_pattern(source_root / "Early Blight" / f"disease_{index}.jpg", offset=offset + 1)
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_dinov3_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_dinov3_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_bioclip_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_bioclip_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
 
@@ -139,19 +139,19 @@ def test_materialize_grouped_runtime_dataset_includes_optional_ood_tree(tmp_path
     _write_pattern(ood_root / "background" / "nested" / "ood_b.jpg", offset=7)
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_dinov3_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_dinov3_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_bioclip_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_bioclip_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
 
@@ -198,23 +198,23 @@ def test_source_like_group_bundles_eval_families_into_one_split(tmp_path: Path, 
         _write_pattern(source_root / class_name / "source_c" / f"{class_name.lower().replace(' ', '_')}_d.jpg", offset=offsets[2] + 5)
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_dinov3_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_dinov3_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_bioclip_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_bioclip_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._compute_neighbor_pairs",
+        "aads.data.grouped_runtime_dataset_preparation._compute_neighbor_pairs",
         lambda embeddings, *, paths, neighbors: {},
     )
 
@@ -248,23 +248,23 @@ def test_eval_risk_families_are_continual_only(tmp_path: Path, monkeypatch):
     _write_pattern(source_root / "Early Blight" / "pngtree-preview-image.jpg", offset=24)
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_dinov3_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_dinov3_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_bioclip_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_bioclip_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._compute_neighbor_pairs",
+        "aads.data.grouped_runtime_dataset_preparation._compute_neighbor_pairs",
         lambda embeddings, *, paths, neighbors: {},
     )
 
@@ -314,23 +314,23 @@ def test_materialized_eval_splits_only_contain_canonical_clean_family_members(tm
     _write_pattern(source_root / "Early Blight" / "disease_aug_flip.jpg", offset=25)
 
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_dinov3_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_dinov3_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._load_bioclip_components",
+        "aads.data.grouped_runtime_dataset_preparation._load_bioclip_components",
         lambda model_id, device="cpu": (object(), _FakeModel()),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_dinov3_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
+        "aads.data.grouped_runtime_dataset_preparation._encode_bioclip_with_components",
         lambda paths, **kwargs: _fake_embeddings(paths, model_id="fake", batch_size=0, device="cpu"),
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._compute_neighbor_pairs",
+        "aads.data.grouped_runtime_dataset_preparation._compute_neighbor_pairs",
         lambda embeddings, *, paths, neighbors: {
             tuple(sorted((real_path, aug_path))): 0.99
             for real_path in paths
@@ -339,7 +339,7 @@ def test_materialized_eval_splits_only_contain_canonical_clean_family_members(tm
         },
     )
     monkeypatch.setattr(
-        "src.data.grouped_runtime_dataset_preparation._phash_distance",
+        "aads.data.grouped_runtime_dataset_preparation._phash_distance",
         lambda a, b: 6,
     )
 

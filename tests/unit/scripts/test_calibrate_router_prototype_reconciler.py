@@ -2,8 +2,8 @@ from pathlib import Path
 
 from PIL import Image
 
+from aads.router.prototype_bank import build_prototype_bank, write_prototype_bank
 from scripts.calibrate_router_prototype_reconciler import ScoredRow, calibrate, score_manifest
-from src.router.prototype_bank import build_prototype_bank, write_prototype_bank
 
 
 def _write_image(path: Path, color: tuple[int, int, int]) -> None:

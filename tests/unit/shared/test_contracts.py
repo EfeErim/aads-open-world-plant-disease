@@ -1,4 +1,4 @@
-from src.shared.contracts import (
+from aads.shared.contracts import (
     InferenceResult,
     InputGuardAnalysis,
     OODAnalysis,

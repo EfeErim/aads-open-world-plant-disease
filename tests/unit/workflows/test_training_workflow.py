@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from src.training.types import EvaluationArtifactsPayload, ValidationReport
-from src.workflows.training import TrainingWorkflow
+from aads.training.types import EvaluationArtifactsPayload, ValidationReport
+from aads.workflows.training import TrainingWorkflow
 
 
 class FakeDataset:
@@ -171,14 +171,14 @@ def _fake_evaluation_result(include_ood: bool) -> EvaluationArtifactsPayload:
 
 def test_training_workflow_runs_adapter_session_and_checkpoint(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        "src.workflows.training.create_training_loaders",
+        "aads.workflows.training.create_training_loaders",
         lambda **kwargs: {
             "train": FakeLoader(["healthy", "disease_a"]),
             "val": FakeLoader(["healthy"]),
             "test": FakeLoader(["healthy"]),
         },
     )
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FakeAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FakeAdapter)
 
     checkpoint_manager = FakeCheckpointManager()
     workflow = TrainingWorkflow(
@@ -226,7 +226,7 @@ def test_training_workflow_runs_adapter_session_and_checkpoint(monkeypatch, tmp_
 def test_training_workflow_prefers_real_ood_evidence(monkeypatch, tmp_path: Path):
     benchmark_calls = []
     monkeypatch.setattr(
-        "src.workflows.training.create_training_loaders",
+        "aads.workflows.training.create_training_loaders",
         lambda **kwargs: {
             "train": FakeLoader(["healthy", "disease_a"]),
             "val": FakeLoader(["healthy", "disease_a"]),
@@ -234,13 +234,13 @@ def test_training_workflow_prefers_real_ood_evidence(monkeypatch, tmp_path: Path
             "ood": FakeLoader(["unknown"]),
         },
     )
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FakeAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FakeAdapter)
     monkeypatch.setattr(
-        "src.workflows.training.evaluate_model_with_artifact_metrics",
+        "aads.workflows.training.evaluate_model_with_artifact_metrics",
         lambda trainer, loader, *, ood_loader=None: _fake_evaluation_result(include_ood=ood_loader is not None),
     )
     monkeypatch.setattr(
-        "src.workflows.training.run_leave_one_class_out_benchmark",
+        "aads.workflows.training.run_leave_one_class_out_benchmark",
         lambda **kwargs: benchmark_calls.append(dict(kwargs)) or {},
     )
 
@@ -304,13 +304,13 @@ def test_training_workflow_accepts_exact_runtime_dataset_root(monkeypatch, tmp_p
             "test": FakeLoader(["healthy", "disease_a"], split_name="test"),
         }
 
-    monkeypatch.setattr("src.workflows.training.create_training_loaders", _capture_loader_kwargs)
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FakeAdapter)
+    monkeypatch.setattr("aads.workflows.training.create_training_loaders", _capture_loader_kwargs)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FakeAdapter)
     monkeypatch.setattr(
-        "src.workflows.training.evaluate_model_with_artifact_metrics",
+        "aads.workflows.training.evaluate_model_with_artifact_metrics",
         lambda *_args, **_kwargs: _fake_evaluation_result(include_ood=False),
     )
-    monkeypatch.setattr("src.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
+    monkeypatch.setattr("aads.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
 
     workflow = TrainingWorkflow(
         config={
@@ -352,7 +352,7 @@ def test_training_workflow_rejects_ambiguous_runtime_dataset_parent(monkeypatch,
         encoding="utf-8",
     )
 
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FakeAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FakeAdapter)
 
     workflow = TrainingWorkflow(
         config={
@@ -380,20 +380,20 @@ def test_training_workflow_rejects_ambiguous_runtime_dataset_parent(monkeypatch,
 def test_training_workflow_uses_held_out_benchmark_when_real_ood_is_missing(monkeypatch, tmp_path: Path):
     benchmark_calls = []
     monkeypatch.setattr(
-        "src.workflows.training.create_training_loaders",
+        "aads.workflows.training.create_training_loaders",
         lambda **kwargs: {
             "train": FakeLoader(["healthy", "disease_a", "disease_b"]),
             "val": FakeLoader(["healthy", "disease_a", "disease_b"]),
             "test": FakeLoader(["healthy", "disease_a", "disease_b"]),
         },
     )
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FakeAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FakeAdapter)
     monkeypatch.setattr(
-        "src.workflows.training.evaluate_model_with_artifact_metrics",
+        "aads.workflows.training.evaluate_model_with_artifact_metrics",
         lambda trainer, loader, *, ood_loader=None: _fake_evaluation_result(include_ood=ood_loader is not None),
     )
     monkeypatch.setattr(
-        "src.workflows.training.run_leave_one_class_out_benchmark",
+        "aads.workflows.training.run_leave_one_class_out_benchmark",
         lambda **kwargs: (
             benchmark_calls.append(dict(kwargs))
             or {
@@ -475,19 +475,19 @@ def test_training_workflow_restores_best_state_before_export(monkeypatch, tmp_pa
             return super().save_adapter(output_dir)
 
     monkeypatch.setattr(
-        "src.workflows.training.create_training_loaders",
+        "aads.workflows.training.create_training_loaders",
         lambda **kwargs: {
             "train": FakeLoader(["healthy", "disease_a"]),
             "val": FakeLoader(["healthy", "disease_a"]),
             "test": FakeLoader(["healthy", "disease_a"]),
         },
     )
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", RecordingAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", RecordingAdapter)
     monkeypatch.setattr(
-        "src.workflows.training.evaluate_model_with_artifact_metrics",
+        "aads.workflows.training.evaluate_model_with_artifact_metrics",
         lambda trainer, loader, *, ood_loader=None: _fake_evaluation_result(include_ood=False),
     )
-    monkeypatch.setattr("src.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
+    monkeypatch.setattr("aads.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
 
     workflow = TrainingWorkflow(
         config={
@@ -518,19 +518,19 @@ def test_training_workflow_restores_best_state_before_export(monkeypatch, tmp_pa
 
 def test_training_workflow_requires_isolated_eval_split_when_val_used_for_calibration(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(
-        "src.workflows.training.create_training_loaders",
+        "aads.workflows.training.create_training_loaders",
         lambda **kwargs: {
             "train": FakeLoader(["healthy", "disease_a"]),
             "val": FakeLoader(["healthy", "disease_a"]),
             "test": FakeEmptyLoader([]),
         },
     )
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FakeAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FakeAdapter)
     monkeypatch.setattr(
-        "src.workflows.training.evaluate_model_with_artifact_metrics",
+        "aads.workflows.training.evaluate_model_with_artifact_metrics",
         lambda trainer, loader, *, ood_loader=None: _fake_evaluation_result(include_ood=False),
     )
-    monkeypatch.setattr("src.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
+    monkeypatch.setattr("aads.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
 
     workflow = TrainingWorkflow(
         config={
@@ -566,19 +566,19 @@ def test_training_workflow_does_not_write_readiness_when_adapter_export_fails(mo
             raise RuntimeError("simulated export failure")
 
     monkeypatch.setattr(
-        "src.workflows.training.create_training_loaders",
+        "aads.workflows.training.create_training_loaders",
         lambda **kwargs: {
             "train": FakeLoader(["healthy", "disease_a"]),
             "val": FakeLoader(["healthy", "disease_a"]),
             "test": FakeLoader(["healthy", "disease_a"]),
         },
     )
-    monkeypatch.setattr("src.workflows.training.IndependentCropAdapter", FailingExportAdapter)
+    monkeypatch.setattr("aads.workflows.training.IndependentCropAdapter", FailingExportAdapter)
     monkeypatch.setattr(
-        "src.workflows.training.evaluate_model_with_artifact_metrics",
+        "aads.workflows.training.evaluate_model_with_artifact_metrics",
         lambda trainer, loader, *, ood_loader=None: _fake_evaluation_result(include_ood=False),
     )
-    monkeypatch.setattr("src.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
+    monkeypatch.setattr("aads.workflows.training.run_leave_one_class_out_benchmark", lambda **kwargs: {})
 
     workflow = TrainingWorkflow(
         config={

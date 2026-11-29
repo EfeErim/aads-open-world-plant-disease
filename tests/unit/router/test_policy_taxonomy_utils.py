@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.router.policy_taxonomy_utils import (
+from aads.router.policy_taxonomy_utils import (
     apply_runtime_profile,
     build_policy_graph,
     deep_merge_dicts,

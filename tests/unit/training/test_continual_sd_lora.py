@@ -3,9 +3,9 @@ import pytest
 import torch
 import torch.nn as nn
 
-from src.training.config import ContinualSDLoRAConfig
-from src.training.continual_sd_lora import ContinualSDLoRATrainer
-from src.training.session import ContinualTrainingSession
+from aads.training.config import ContinualSDLoRAConfig
+from aads.training.continual_sd_lora import ContinualSDLoRATrainer
+from aads.training.session import ContinualTrainingSession
 
 
 class DummyBackbone(nn.Module):
@@ -220,7 +220,7 @@ def test_training_step_uses_logitnorm_loss_when_configured(monkeypatch):
         recorded["label_smoothing"] = label_smoothing
         return expected_loss
 
-    monkeypatch.setattr("src.training.continual_sd_lora.compute_logitnorm_loss", fake_logitnorm_loss)
+    monkeypatch.setattr("aads.training.continual_sd_lora.compute_logitnorm_loss", fake_logitnorm_loss)
     trainer.forward_logits = lambda images: torch.full((images.shape[0], 2), 0.5, requires_grad=True)  # type: ignore[assignment]
 
     loss = trainer.training_step(
@@ -257,7 +257,7 @@ def test_training_step_adds_oe_uniform_loss_when_enabled(monkeypatch):
         del logits, labels, weight, label_smoothing
         return torch.tensor(2.0, requires_grad=True)
 
-    monkeypatch.setattr("src.training.continual_sd_lora.nn.functional.cross_entropy", fake_cross_entropy)
+    monkeypatch.setattr("aads.training.continual_sd_lora.nn.functional.cross_entropy", fake_cross_entropy)
 
     loss = trainer.training_step(
         {"images": torch.tensor([[2.0, 0.0], [0.0, 2.0]]), "labels": torch.tensor([0, 1], dtype=torch.long)}
@@ -281,7 +281,7 @@ def test_config_rejects_logitnorm_when_ber_is_enabled():
 
 
 def test_initialize_engine_raises_when_backbone_contains_meta_tensors(monkeypatch):
-    from src.training import continual_sd_lora as continual_module
+    from aads.training import continual_sd_lora as continual_module
 
     class MetaBackbone(nn.Module):
         def __init__(self):
@@ -310,7 +310,7 @@ def test_initialize_engine_raises_when_backbone_contains_meta_tensors(monkeypatc
 
 
 def test_trainer_end_to_end_surface_with_dummy_backbone(monkeypatch):
-    from src.training import continual_sd_lora as continual_module
+    from aads.training import continual_sd_lora as continual_module
 
     class FakeAutoModel:
         @staticmethod
@@ -355,7 +355,7 @@ def test_trainer_end_to_end_surface_with_dummy_backbone(monkeypatch):
 
 
 def test_save_and_load_adapter_roundtrip_restores_raw_adapter_weights(monkeypatch, tmp_path):
-    from src.training import continual_sd_lora as continual_module
+    from aads.training import continual_sd_lora as continual_module
 
     class FakeAutoModel:
         @staticmethod
@@ -405,7 +405,7 @@ def test_save_and_load_adapter_roundtrip_restores_raw_adapter_weights(monkeypatc
 
 
 def test_save_and_load_adapter_roundtrip_restores_ood_state(monkeypatch, tmp_path):
-    from src.training import continual_sd_lora as continual_module
+    from aads.training import continual_sd_lora as continual_module
 
     class FakeAutoModel:
         @staticmethod
@@ -447,7 +447,7 @@ def test_save_and_load_adapter_roundtrip_restores_ood_state(monkeypatch, tmp_pat
 
 
 def test_save_adapter_auto_calibrates_from_session_loader(monkeypatch, tmp_path):
-    from src.training import continual_sd_lora as continual_module
+    from aads.training import continual_sd_lora as continual_module
 
     class FakeAutoModel:
         @staticmethod
@@ -509,7 +509,7 @@ def test_predict_with_ood_raises_when_ood_not_calibrated():
 
 
 def test_save_adapter_rejects_uncalibrated_ood_state(monkeypatch, tmp_path):
-    from src.training import continual_sd_lora as continual_module
+    from aads.training import continual_sd_lora as continual_module
 
     class FakeAutoModel:
         @staticmethod

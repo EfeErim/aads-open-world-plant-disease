@@ -1,4 +1,4 @@
-from src.router.analysis_results import (
+from aads.router.analysis_results import (
     build_sam3_analysis_result,
     init_sam3_stage_timings,
     summarize_sam3_stage_timings,

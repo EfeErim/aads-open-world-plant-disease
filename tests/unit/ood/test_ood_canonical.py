@@ -3,9 +3,9 @@
 import pytest
 import torch
 
-from src.ood._scoring_utils import select_temperature_from_logits
-from src.ood.continual_ood import ClassCalibration, ContinualOODDetector
-from src.training.services.persistence import restore_ood_state
+from aads.ood._scoring_utils import select_temperature_from_logits
+from aads.ood.continual_ood import ClassCalibration, ContinualOODDetector
+from aads.training.services.persistence import restore_ood_state
 
 
 def test_select_temperature_from_logits_requires_matching_shapes():

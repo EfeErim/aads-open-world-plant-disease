@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import torch
 
-from src.ood.sure_scoring import (
+from aads.ood.sure_scoring import (
     calibrate_sure_thresholds,
     compute_confidence_score,
     compute_ds_f1,

@@ -3,8 +3,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from src.pipeline.router_adapter_runtime import RouterAdapterRuntime
-from src.shared.contracts import InferenceResult, InputGuardAnalysis, RouterAnalysisResult
+from aads.pipeline.router_adapter_runtime import RouterAdapterRuntime
+from aads.shared.contracts import InferenceResult, InputGuardAnalysis, RouterAnalysisResult
 
 
 class FakeRouter:

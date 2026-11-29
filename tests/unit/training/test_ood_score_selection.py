@@ -1,11 +1,11 @@
-from src.training.services.ood_score_selection import (
+from aads.training.services.ood_score_selection import (
     apply_primary_score_method_to_evaluation,
     build_real_ood_dev_selection,
     normalize_requested_primary_score_method,
     select_best_ood_score_method,
     select_threshold_at_target_fpr,
 )
-from src.training.types import EvaluationArtifactsPayload, ValidationReport
+from aads.training.types import EvaluationArtifactsPayload, ValidationReport
 
 
 def _evaluation_payload() -> EvaluationArtifactsPayload:

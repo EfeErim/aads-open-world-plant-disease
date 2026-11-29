@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from src.workflows.run_setup import prepare_training_run
+from aads.workflows.run_setup import prepare_training_run
 
 
 class FakeDataset:

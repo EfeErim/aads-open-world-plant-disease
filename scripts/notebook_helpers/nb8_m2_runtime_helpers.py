@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from aads.colab.repo_bootstrap import push_repo_paths_to_github
+from aads.shared.hash_utils import sha256_file
 from scripts.compare_m2_demo_results import compare_results, comparison_markdown, enrich_summary_manifest_sha256
-from src.colab.repo_bootstrap import push_repo_paths_to_github
-from src.shared.hash_utils import sha256_file
 
 
 def build_m2_demo_checklist_command(

@@ -7,7 +7,7 @@ import json
 import os
 from pathlib import Path
 
-from src.pipeline.adapter_release import fetch_adapter_release
+from aads.pipeline.adapter_release import fetch_adapter_release
 
 REPOSITORY = "EfeErim/aads-open-world-plant-disease"
 DEFAULT_MANIFEST = Path("docs/evidence/current/demo_release/release_manifest.json")

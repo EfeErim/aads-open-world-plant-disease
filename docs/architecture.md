@@ -5,10 +5,10 @@ what an inference call can return, and which output files carry a decision.
 
 ## Configuration
 
-`src/core/config_manager.py` loads `config/base.json` from the repository (independent of the working directory) and,
+`aads/core/config_manager.py` loads `config/base.json` from the repository (independent of the working directory) and,
 for the `colab` environment, deep-merges `config/colab.json` on top. Both files declare `config_schema_version: 2`;
 `validate_config_payload` rejects any other schema version and removed keys instead of upgrading or repairing them.
-`src/training/services/config_surface.py` normalizes `training.continual` into the shape the trainer reads.
+`aads/training/services/config_surface.py` normalizes `training.continual` into the shape the trainer reads.
 
 ## Data layouts
 
@@ -40,9 +40,9 @@ separate evaluation-only layout under `data/router_eval/` with `id/<crop>/<part>
 
 ## Training
 
-`TrainingWorkflow.run` (`src/workflows/training.py`) prepares loaders and class metadata (`src/workflows/run_setup.py`),
-builds the adapter (`src/adapter/independent_crop_adapter.py`) around the trainer
-(`src/training/continual_sd_lora.py`), runs epochs through `src/training/session.py`, calibrates OOD, evaluates,
+`TrainingWorkflow.run` (`aads/workflows/training.py`) prepares loaders and class metadata (`aads/workflows/run_setup.py`),
+builds the adapter (`aads/adapter/independent_crop_adapter.py`) around the trainer
+(`aads/training/continual_sd_lora.py`), runs epochs through `aads/training/session.py`, calibrates OOD, evaluates,
 and exports:
 
 ```text
@@ -51,7 +51,7 @@ and exports:
   training_metrics/            training/, validation/, test/, ood_benchmark/ reports
 ```
 
-When a target has no real `ood/` data, `src/training/services/ood_benchmark.py` runs a leave-one-class-out benchmark
+When a target has no real `ood/` data, `aads/training/services/ood_benchmark.py` runs a leave-one-class-out benchmark
 instead. Several JSON files look like decisions; only one is authoritative:
 
 | File | Role |
@@ -62,11 +62,11 @@ instead. Several JSON files look like decisions; only one is authoritative:
 
 Each run also writes `training/experiment_manifest.json` and `training/optimization_record.json`. Runs are only
 compared when crop, part, backbone and dataset lineage (`<dataset_key>::<split_manifest_sha256>`) match;
-`python -m src.training.services.run_registry --runs-root runs` indexes them under `runs/_index/`.
+`python -m aads.training.services.run_registry --runs-root runs` indexes them under `runs/_index/`.
 
 ## Inference
 
-`InferenceWorkflow.predict` (`src/workflows/inference.py`) builds `src/pipeline/router_adapter_runtime.py`, which
+`InferenceWorkflow.predict` (`aads/workflows/inference.py`) builds `aads/pipeline/router_adapter_runtime.py`, which
 routes the image, gates the handoff and loads the adapter from
 `models/adapters/<crop>/<part>/continual_sd_lora_adapter/`. The payload status says where a request stopped:
 
@@ -85,10 +85,10 @@ metadata only. Notebook 1 runs the router alone; Notebook 3 loads one adapter di
 ## Dependency rules
 
 ```text
-notebooks -> scripts/notebook_cells -> scripts/notebook_helpers -> src
-scripts -> src
-src/app -> src/workflows -> other src packages -> src/shared
+notebooks -> scripts/notebook_cells -> scripts/notebook_helpers -> aads
+scripts -> aads
+aads/app -> aads/workflows -> other aads packages -> aads/shared
 ```
 
-`src/` must not import `scripts` or `tests` (enforced by Ruff `TID251`). Notebook cell files call `src/`
+`aads/` must not import `scripts` or `tests` (enforced by Ruff `TID251`). Notebook cell files call `aads/`
 and do not hold training, routing, OOD or inference logic of their own.

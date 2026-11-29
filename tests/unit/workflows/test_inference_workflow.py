@@ -1,7 +1,7 @@
 from PIL import Image
 
-from src.shared.contracts import InferenceResult, OODAnalysis, RouterAnalysisResult, RouterDetection
-from src.workflows.inference import InferenceWorkflow
+from aads.shared.contracts import InferenceResult, OODAnalysis, RouterAnalysisResult, RouterDetection
+from aads.workflows.inference import InferenceWorkflow
 
 
 class FakeRuntime:

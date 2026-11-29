@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from src.core.config_manager import (
+from aads.core.config_manager import (
     CURRENT_CONFIG_SCHEMA_VERSION,
     ConfigurationManager,
     is_versioned_config_surface_payload,
@@ -149,13 +149,13 @@ def test_load_all_configs_reuses_cached_merged_payload(tmp_path, monkeypatch):
     )
 
     read_calls = {"count": 0}
-    original_read_json = __import__("src.core.config_manager", fromlist=["_read_json"])._read_json
+    original_read_json = __import__("aads.core.config_manager", fromlist=["_read_json"])._read_json
 
     def _counting_read_json(path):
         read_calls["count"] += 1
         return original_read_json(path)
 
-    monkeypatch.setattr("src.core.config_manager._read_json", _counting_read_json)
+    monkeypatch.setattr("aads.core.config_manager._read_json", _counting_read_json)
 
     manager = ConfigurationManager(config_dir=str(config_dir), environment="env_alias")
     first = manager.load_all_configs()

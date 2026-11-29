@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from src.data.ood_splits import ensure_ood_split_manifest
-from src.shared.hash_utils import sha256_file
+from aads.data.ood_splits import ensure_ood_split_manifest
+from aads.shared.hash_utils import sha256_file
 
 
 def _write_frozen_manifest(ood_root: Path, image: Path) -> Path:

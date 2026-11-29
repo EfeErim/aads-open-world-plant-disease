@@ -7,10 +7,10 @@ import torch
 import torch.nn as nn
 from PIL import Image
 
-from src.adapter import independent_crop_adapter as adapter_module
-from src.training.types import EvaluationArtifactsPayload, TrainBatchStats, ValidationReport
-from src.workflows.inference import InferenceWorkflow
-from src.workflows.training import TrainingWorkflow
+from aads.adapter import independent_crop_adapter as adapter_module
+from aads.training.types import EvaluationArtifactsPayload, TrainBatchStats, ValidationReport
+from aads.workflows.inference import InferenceWorkflow
+from aads.workflows.training import TrainingWorkflow
 
 FIXTURE_ROOT = Path(__file__).resolve().parents[1] / "fixtures" / "golden" / "offline_workflow"
 
@@ -434,9 +434,9 @@ def offline_roundtrip(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> dict:
     runtime_root = tmp_path / "runtime_data"
     _write_runtime_dataset(runtime_root)
     monkeypatch.setattr(adapter_module, "_trainer_types", lambda: (FakeTrainerConfig, FakeTrainer))
-    monkeypatch.setattr("src.training.session.evaluate_model", _evaluation_report)
-    monkeypatch.setattr("src.workflows.training.evaluate_model_with_artifact_metrics", _evaluate_with_artifacts)
-    monkeypatch.setattr("src.workflows.training.run_leave_one_class_out_benchmark", lambda **_kwargs: {})
+    monkeypatch.setattr("aads.training.session.evaluate_model", _evaluation_report)
+    monkeypatch.setattr("aads.workflows.training.evaluate_model_with_artifact_metrics", _evaluate_with_artifacts)
+    monkeypatch.setattr("aads.workflows.training.run_leave_one_class_out_benchmark", lambda **_kwargs: {})
 
     training_config = {
         "training": {

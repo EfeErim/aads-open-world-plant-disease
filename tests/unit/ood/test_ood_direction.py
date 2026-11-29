@@ -5,8 +5,8 @@ import math
 import pytest
 import torch
 
-from src.ood._scoring_utils import energy_from_logits
-from src.ood.continual_ood import ContinualOODDetector
+from aads.ood._scoring_utils import energy_from_logits
+from aads.ood.continual_ood import ContinualOODDetector
 
 
 def test_energy_is_lower_for_confident_logits():

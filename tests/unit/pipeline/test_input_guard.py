@@ -1,8 +1,8 @@
 import pytest
 from PIL import Image
 
-from src.pipeline import input_guard
-from src.pipeline.input_guard import SUPPORTED_CROP_PROMPT_CROPS
+from aads.pipeline import input_guard
+from aads.pipeline.input_guard import SUPPORTED_CROP_PROMPT_CROPS
 
 
 class FakeRuntime:

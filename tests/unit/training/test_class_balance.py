@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from src.training.services.class_balance import (
+from aads.training.services.class_balance import (
     build_class_balance_runtime,
     compute_effective_number_weights,
     resolve_reference_class_counts,

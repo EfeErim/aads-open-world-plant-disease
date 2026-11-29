@@ -375,7 +375,7 @@ LOADER_ERROR_POLICY = str(CONTINUAL_DATA_CFG.get("loader_error_policy", "toleran
 CACHE_SIZE = int(CONTINUAL_DATA_CFG.get("cache_size", 1000))
 VALIDATE_IMAGES_ON_INIT = bool(CONTINUAL_DATA_CFG.get("validate_images_on_init", True))
 
-from src.colab.training_recommendations import resolve_notebook_params
+from aads.colab.training_recommendations import resolve_notebook_params
 
 def _collect_notebook_base_params():
     return {

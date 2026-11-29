@@ -1,7 +1,7 @@
 import zipfile
 from pathlib import Path
 
-from src.shared.csv_utils import read_csv_preview, read_csv_rows, read_csv_rows_from_source
+from aads.shared.csv_utils import read_csv_preview, read_csv_rows, read_csv_rows_from_source
 
 
 def test_read_csv_rows_reads_plain_file(tmp_path: Path):

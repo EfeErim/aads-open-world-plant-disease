@@ -237,7 +237,7 @@ def run(
 ) -> Dict[str, Any]:
     from transformers import AutoModel
 
-    from src.data.loaders import create_training_loaders
+    from aads.data.loaders import create_training_loaders
 
     loaders = create_training_loaders(
         data_dir=str(dataset_root),
@@ -265,7 +265,7 @@ def run(
 
     adapter_result: Optional[Dict[str, Any]] = None
     if adapter_dir is not None:
-        from src.adapter.independent_crop_adapter import IndependentCropAdapter
+        from aads.adapter.independent_crop_adapter import IndependentCropAdapter
 
         crop, _, part = target.partition("__")
         adapter = IndependentCropAdapter(crop_name=crop, part_name=part or "unspecified", device=device)

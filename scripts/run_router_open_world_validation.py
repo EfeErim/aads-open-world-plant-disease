@@ -15,13 +15,13 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+from aads.data.dataset_release_runtime import DEFAULT_MATERIALIZED_DATASET_ROOT  # noqa: E402
 from scripts.router_open_world.readiness import (  # noqa: E402
     evaluate_readiness,
     read_json,
     readiness_markdown,
     write_failure_csvs,
 )
-from src.data.dataset_release_runtime import DEFAULT_MATERIALIZED_DATASET_ROOT  # noqa: E402
 
 DEFAULT_SUPPORTED_MANIFEST = Path("docs/demo_assets/m2_full_image_set/manifests/m2_balanced_80_run_manifest.csv")
 DEFAULT_OPEN_WORLD_MANIFEST = Path("docs/demo_assets/open_world_router/manifests/m2_open_world_router_manifest.csv")

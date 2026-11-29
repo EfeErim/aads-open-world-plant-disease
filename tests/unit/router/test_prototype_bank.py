@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from src.router.prototype_bank import build_prototype_bank, centroid, euclidean_distance
+from aads.router.prototype_bank import build_prototype_bank, centroid, euclidean_distance
 
 
 def _write_image(path: Path, color: tuple[int, int, int]) -> None:

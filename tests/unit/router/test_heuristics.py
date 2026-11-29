@@ -1,6 +1,6 @@
 from PIL import Image
 
-from src.router.heuristics import (
+from aads.router.heuristics import (
     apply_leaf_like_override,
     compatible_parts_for_crop,
     compute_leaf_likeness,

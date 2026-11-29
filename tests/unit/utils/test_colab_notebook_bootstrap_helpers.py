@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from src.colab import notebooks_bootstrap as bootstrap_helpers
+from aads.colab import notebooks_bootstrap as bootstrap_helpers
 
 
 def test_colab_profile_does_not_force_incompatible_torchao():
@@ -23,7 +23,7 @@ def test_setup_notebook_environment_uses_repo_relative_requirements_override(tmp
     monkeypatch.setattr(bootstrap_helpers.os, "chdir", lambda _path: None)
     monkeypatch.setenv("AADS_COLAB_REQUIREMENTS_FILE", requirements_path.name)
     monkeypatch.setattr(
-        "src.colab.repo_bootstrap.install_colab_requirements",
+        "aads.colab.repo_bootstrap.install_colab_requirements",
         lambda path, in_colab: calls.append((path, in_colab)),
     )
 

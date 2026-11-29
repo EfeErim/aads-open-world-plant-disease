@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from src.data.public_sample_dataset import PUBLIC_SAMPLE_SCHEMA, materialize_public_sample_dataset
+from aads.data.public_sample_dataset import PUBLIC_SAMPLE_SCHEMA, materialize_public_sample_dataset
 
 
 def test_public_sample_dataset_materializes_complete_runtime_layout(tmp_path: Path) -> None:

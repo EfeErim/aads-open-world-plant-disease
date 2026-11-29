@@ -17,11 +17,11 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.core.config_manager import get_config
-from src.router.policy_taxonomy_utils import normalize_part_label
-from src.router.router_pipeline import RouterPipeline
-from src.shared.coercion import coerce_float
-from src.shared.contracts import RouterAnalysisResult
+from aads.core.config_manager import get_config
+from aads.router.policy_taxonomy_utils import normalize_part_label
+from aads.router.router_pipeline import RouterPipeline
+from aads.shared.coercion import coerce_float
+from aads.shared.contracts import RouterAnalysisResult
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 ABSTAIN_STATUSES = {"unknown_crop", "router_uncertain", "unknown", "unavailable", "error", "failed"}

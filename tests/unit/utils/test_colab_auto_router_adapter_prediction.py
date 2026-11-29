@@ -2,13 +2,13 @@ from pathlib import Path
 
 from PIL import Image
 
-import src.colab.auto_router_adapter_prediction as auto_prediction
-from src.colab.auto_router_adapter_prediction import (
+import aads.colab.auto_router_adapter_prediction as auto_prediction
+from aads.colab.auto_router_adapter_prediction import (
     clear_auto_prediction_workflow_cache,
     run_auto_router_adapter_prediction,
 )
-from src.router.prototype_bank import build_prototype_bank, write_prototype_bank
-from src.router.taxonomy_registry import build_taxonomy_registry, write_taxonomy_registry
+from aads.router.prototype_bank import build_prototype_bank, write_prototype_bank
+from aads.router.taxonomy_registry import build_taxonomy_registry, write_taxonomy_registry
 
 
 class FakeWorkflow:

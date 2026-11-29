@@ -1,7 +1,7 @@
 import pytest
 
-from src.core.config_manager import CURRENT_CONFIG_SCHEMA_VERSION, ConfigurationManager
-from src.training.services.config_surface import extract_continual_training_config
+from aads.core.config_manager import CURRENT_CONFIG_SCHEMA_VERSION, ConfigurationManager
+from aads.training.services.config_surface import extract_continual_training_config
 
 
 def test_colab_training_surface_normalizes_runtime_aliases():
