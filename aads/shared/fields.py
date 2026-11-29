@@ -30,7 +30,11 @@ def int_field(data: Mapping[str, Any], key: str, default: int = 0) -> int:
 
 
 def bool_field(data: Mapping[str, Any], key: str, default: bool) -> bool:
-    return bool(data.get(key, default))
+    """``bool(value)``, except that a string raises: ``bool("false")`` would read as True."""
+    value = data.get(key, default)
+    if isinstance(value, str):
+        raise TypeError(f"{key} must be a JSON boolean, got the string {value!r}")
+    return bool(value)
 
 
 def dict_field(data: Mapping[str, Any], key: str) -> dict[str, Any]:
