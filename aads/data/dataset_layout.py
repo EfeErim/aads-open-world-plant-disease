@@ -508,7 +508,7 @@ def estimate_split_counts(total: int) -> tuple[int, int, int]:
 
 
 def fingerprint_paths(paths: Iterable[Path], *, root: Path) -> str:
-    digest = hashlib.sha1()
+    digest = hashlib.sha1(usedforsecurity=False)
     for path in paths:
         digest.update(path.relative_to(root).as_posix().encode("utf-8"))
         digest.update(b"\0")
