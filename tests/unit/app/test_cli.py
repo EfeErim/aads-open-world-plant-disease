@@ -220,3 +220,14 @@ def test_cli_rejects_an_unknown_device(monkeypatch, device):
         cli.main()
 
     assert exit_info.value.code == 2
+
+
+@pytest.mark.parametrize(("cuda_available", "expected"), [(True, "cuda"), (False, "cpu")])
+def test_cli_auto_device_follows_gpu_availability(monkeypatch, cuda_available, expected):
+    import torch
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: cuda_available)
+
+    assert cli._resolve_device("auto") == expected
+    assert cli._resolve_device("cuda:1") == "cuda:1"
+    assert cli._build_parser().parse_args(["training", "tomato", "data", "out"]).device == "auto"

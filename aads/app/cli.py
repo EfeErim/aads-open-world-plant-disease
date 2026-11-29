@@ -10,13 +10,22 @@ from typing import Any
 
 from PIL import Image, UnidentifiedImageError
 
-_DEVICE = re.compile(r"cpu|mps|cuda(:\d+)?")
+_DEVICE = re.compile(r"auto|cpu|mps|cuda(:\d+)?")
 
 
 def _device(value: str) -> str:
     if not _DEVICE.fullmatch(value):
-        raise argparse.ArgumentTypeError(f"expected cpu, mps, cuda or cuda:N, got {value!r}")
+        raise argparse.ArgumentTypeError(f"expected auto, cpu, mps, cuda or cuda:N, got {value!r}")
     return value
+
+
+def _resolve_device(value: str) -> str:
+    """Turn ``auto`` into ``cuda`` when a GPU is visible, otherwise ``cpu``."""
+    if value != "auto":
+        return value
+    import torch
+
+    return "cuda" if torch.cuda.is_available() else "cpu"
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -30,7 +39,7 @@ def _build_parser() -> argparse.ArgumentParser:
     inference.add_argument("--part", dest="part_hint")
     inference.add_argument("--trust-crop-hint", action="store_true")
     inference.add_argument("--adapter-root", type=Path)
-    inference.add_argument("--device", type=_device, default="cuda")
+    inference.add_argument("--device", type=_device, default="auto")
 
     training = subparsers.add_parser("training", help="Run continual adapter training")
     training.add_argument("crop", help="Crop name")
@@ -38,7 +47,7 @@ def _build_parser() -> argparse.ArgumentParser:
     training.add_argument("data_dir", type=Path, help="Runtime dataset root")
     training.add_argument("output_dir", type=Path, help="Output directory for adapter assets")
     training.add_argument("--config-env", default="colab")
-    training.add_argument("--device", type=_device, default="cuda")
+    training.add_argument("--device", type=_device, default="auto")
     training.add_argument("--num-epochs", type=int)
     training.add_argument("--num-workers", type=int)
     training.add_argument("--validation-every-n-epochs", type=int)
@@ -65,7 +74,7 @@ def main() -> int:
 
         workflow = InferenceWorkflow(
             environment=args.config_env,
-            device=args.device,
+            device=_resolve_device(args.device),
             adapter_root=args.adapter_root,
         )
         result = workflow.predict(
@@ -82,7 +91,7 @@ def main() -> int:
 
     workflow = TrainingWorkflow(
         environment=args.config_env,
-        device=args.device,
+        device=_resolve_device(args.device),
     )
     result = workflow.run(
         crop_name=args.crop,
