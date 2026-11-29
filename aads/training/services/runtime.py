@@ -7,8 +7,9 @@ import logging
 import math
 import random
 import time
+from collections.abc import Iterable
 from contextlib import nullcontext
-from typing import Any, Iterable, Optional
+from typing import Any
 
 import torch
 
@@ -50,7 +51,7 @@ def resolve_runtime_device(requested_device: Any) -> torch.device:
     return torch.device(requested)
 
 
-def resolve_amp_dtype(device: torch.device, mixed_precision: str) -> Optional[torch.dtype]:
+def resolve_amp_dtype(device: torch.device, mixed_precision: str) -> torch.dtype | None:
     if device.type != "cuda":
         return None
     mode = str(mixed_precision).lower()
@@ -91,7 +92,7 @@ def build_grad_scaler(device: torch.device, mixed_precision: str):
     return torch.cuda.amp.GradScaler(enabled=enabled)
 
 
-def resolve_session_num_epochs(config: Any, explicit_num_epochs: Optional[int], *, default: int = 1) -> int:
+def resolve_session_num_epochs(config: Any, explicit_num_epochs: int | None, *, default: int = 1) -> int:
     if explicit_num_epochs is not None:
         return int(max(1, explicit_num_epochs))
     configured = getattr(config, "num_epochs", default)
@@ -101,7 +102,7 @@ def resolve_session_num_epochs(config: Any, explicit_num_epochs: Optional[int], 
         return int(max(1, default))
 
 
-def plan_optimizer_steps(config: Any, *, total_batches: int, num_epochs: Optional[int] = None) -> tuple[int, int]:
+def plan_optimizer_steps(config: Any, *, total_batches: int, num_epochs: int | None = None) -> tuple[int, int]:
     """Return (epochs, scheduler steps) for a run: optimizer steps, or epochs when the scheduler steps per epoch."""
     epochs = int(max(1, num_epochs if num_epochs is not None else config.num_epochs))
     if config.scheduler_step_on == "epoch":
@@ -199,7 +200,7 @@ def build_adamw_optimizer(
     raise RuntimeError("Unable to construct AdamW optimizer.")
 
 
-def compute_grad_norm(optimizer: Optional[torch.optim.Optimizer]) -> float:
+def compute_grad_norm(optimizer: torch.optim.Optimizer | None) -> float:
     if optimizer is None:
         return 0.0
     total_norm_sq = 0.0

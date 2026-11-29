@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from aads.shared.json_utils import deep_merge
 from aads.training.services.ood_score_selection import normalize_requested_primary_score_method
@@ -14,7 +14,7 @@ DEFAULT_DEVICE = "cuda"
 VALID_AUGMENTATION_POLICIES = {"none", "basic", "randaugment", "augmix"}
 
 
-def _build_default_continual_surface(*, model_name: str, device: Any) -> Dict[str, Any]:
+def _build_default_continual_surface(*, model_name: str, device: Any) -> dict[str, Any]:
     return {
         "backbone": {"model_name": str(model_name)},
         "adapter": {
@@ -139,11 +139,11 @@ def _build_default_continual_surface(*, model_name: str, device: Any) -> Dict[st
 
 
 def normalize_continual_training_config(
-    training_continual: Optional[Dict[str, Any]],
+    training_continual: dict[str, Any] | None,
     *,
     model_name: str = DEFAULT_BACKBONE_MODEL_NAME,
     device: Any = DEFAULT_DEVICE,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     normalized = deep_merge(
         _build_default_continual_surface(model_name=model_name, device=device),
         dict(training_continual or {}),
@@ -336,14 +336,14 @@ def normalize_continual_training_config(
 
 
 def extract_continual_training_config(
-    config: Optional[Dict[str, Any]],
+    config: dict[str, Any] | None,
     *,
     model_name: str = DEFAULT_BACKBONE_MODEL_NAME,
     device: Any = DEFAULT_DEVICE,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     payload = dict(config or {})
     if not payload:
-        source: Dict[str, Any] = {}
+        source: dict[str, Any] = {}
     else:
         training = payload.get("training")
         if isinstance(training, dict) and isinstance(training.get("continual"), dict):

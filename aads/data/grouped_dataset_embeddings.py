@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import gc
 import os
+from collections.abc import Callable, Sequence
 from contextlib import nullcontext
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -51,7 +52,7 @@ def _resolve_embedding_device(device: str) -> str:
     return requested
 
 
-def _system_memory_gb() -> Optional[float]:
+def _system_memory_gb() -> float | None:
     try:
         sysconf = getattr(os, "sysconf", None)
         if not callable(sysconf):
@@ -65,7 +66,7 @@ def _system_memory_gb() -> Optional[float]:
     return None
 
 
-def resolve_safe_embedding_batch_size(device: str, requested_batch_size: Optional[int] = None) -> int:
+def resolve_safe_embedding_batch_size(device: str, requested_batch_size: int | None = None) -> int:
     """Choose a conservative Notebook 0 embedding batch size for Colab RAM limits."""
     if requested_batch_size is not None:
         return max(1, int(requested_batch_size))
@@ -115,7 +116,7 @@ def _is_cuda_oom(exc: BaseException) -> bool:
 def _load_dinov3_components(model_id: str, *, device: str = "cpu") -> tuple[Any, Any]:
     from transformers import AutoImageProcessor, AutoModel
 
-    load_kwargs: Dict[str, Any] = {}
+    load_kwargs: dict[str, Any] = {}
     amp_dtype = _resolve_amp_dtype(device)
     if amp_dtype is not None:
         load_kwargs["dtype"] = amp_dtype
@@ -142,7 +143,7 @@ def _load_bioclip_components(model_id: str, *, device: str = "cpu") -> tuple[Any
     import torch
 
     hub_model_id = f"hf-hub:{model_id}" if not str(model_id).startswith("hf-hub:") else str(model_id)
-    create_kwargs: Dict[str, Any] = {}
+    create_kwargs: dict[str, Any] = {}
     amp_dtype = _resolve_amp_dtype(device)
     if amp_dtype is not None:
         create_kwargs["precision"] = "bf16" if amp_dtype == torch.bfloat16 else "fp16"
@@ -162,11 +163,11 @@ def _encode_dinov3_with_components(
     batch_size: int,
     device: str,
     amp_dtype: Any = None,
-    progress_fn: Optional[Callable[[int, int], None]] = None,
+    progress_fn: Callable[[int, int], None] | None = None,
 ) -> np.ndarray:
     import torch
 
-    embeddings: List[np.ndarray] = []
+    embeddings: list[np.ndarray] = []
     total = len(paths)
     effective_batch_size = max(1, int(batch_size))
     for start in range(0, len(paths), effective_batch_size):
@@ -201,11 +202,11 @@ def _encode_bioclip_with_components(
     batch_size: int,
     device: str,
     amp_dtype: Any = None,
-    progress_fn: Optional[Callable[[int, int], None]] = None,
+    progress_fn: Callable[[int, int], None] | None = None,
 ) -> np.ndarray:
     import torch
 
-    embeddings: List[np.ndarray] = []
+    embeddings: list[np.ndarray] = []
     total = len(paths)
     effective_batch_size = max(1, int(batch_size))
     for start in range(0, len(paths), effective_batch_size):
@@ -233,8 +234,8 @@ def _encode_with_oom_retries(
     *,
     paths: Sequence[Path],
     batch_size: int,
-    progress_fn: Optional[Callable[[str], None]],
-    batch_progress_fn: Optional[Callable[[int, int], None]] = None,
+    progress_fn: Callable[[str], None] | None,
+    batch_progress_fn: Callable[[int, int], None] | None = None,
     label: str,
     **kwargs: Any,
 ) -> np.ndarray:
@@ -264,7 +265,7 @@ def _compute_neighbor_pairs(
     *,
     paths: Sequence[str],
     neighbors: int,
-) -> Dict[tuple[str, str], float]:
+) -> dict[tuple[str, str], float]:
     if embeddings.size == 0 or len(paths) < 2:
         return {}
     # Guard against rare NaN/Inf rows from model outputs or normalization.
@@ -281,7 +282,7 @@ def _compute_neighbor_pairs(
     )
     neigh.fit(embeddings)
     distances, indices = neigh.kneighbors(embeddings)
-    pairs: Dict[tuple[str, str], float] = {}
+    pairs: dict[tuple[str, str], float] = {}
     for row_index, path_a in enumerate(paths):
         for distance, col_index in zip(distances[row_index][1:], indices[row_index][1:]):
             path_b = paths[int(col_index)]
@@ -293,6 +294,6 @@ def _compute_neighbor_pairs(
     return pairs
 
 
-def _progress(progress_fn: Optional[Callable[[str], None]], message: str) -> None:
+def _progress(progress_fn: Callable[[str], None] | None, message: str) -> None:
     if callable(progress_fn):
         progress_fn(str(message))

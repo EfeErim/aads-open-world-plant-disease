@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 import torch
 
@@ -27,8 +27,8 @@ def _tensor_to_list(value: Any, *, strict: bool, class_id: str, field_name: str)
     )
 
 
-def serialize_ood_state(ood_detector: Any, *, strict: bool = True) -> Dict[str, Any]:
-    class_stats_payload: Dict[str, Any] = {}
+def serialize_ood_state(ood_detector: Any, *, strict: bool = True) -> dict[str, Any]:
+    class_stats_payload: dict[str, Any] = {}
     raw_class_stats = getattr(ood_detector, "class_stats", {}) or {}
     if not isinstance(raw_class_stats, dict):
         if strict:

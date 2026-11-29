@@ -3,8 +3,9 @@ from __future__ import annotations
 import copy
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import torch
 
@@ -28,10 +29,10 @@ def _parse_transformers_version(version: str) -> tuple[int, int, int]:
 
 def check_vlm_dependencies(
     import_module: Callable[[str], Any] = __import__,
-    transformers_version_provider: Optional[Callable[[], str]] = None,
-) -> Dict[str, Any]:
+    transformers_version_provider: Callable[[], str] | None = None,
+) -> dict[str, Any]:
     """Collect dependency diagnostics for VLM runtime without direct logging side effects."""
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "transformers_warning": None,
         "missing_deps": [],
         "install_command": None,
@@ -74,13 +75,13 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class PipelineSurfaceConfig:
-    router_config: Dict[str, Any]
-    vlm_config: Dict[str, Any]
-    base_vlm_config: Dict[str, Any]
-    crop_mapping: Dict[str, Any]
+    router_config: dict[str, Any]
+    vlm_config: dict[str, Any]
+    base_vlm_config: dict[str, Any]
+    crop_mapping: dict[str, Any]
 
 
-def build_pipeline_surface_config(config: Dict[str, Any]) -> PipelineSurfaceConfig:
+def build_pipeline_surface_config(config: dict[str, Any]) -> PipelineSurfaceConfig:
     router_config = config.get("router", {}) if isinstance(config.get("router"), dict) else {}
     raw_vlm_config = router_config.get("vlm", {}) if isinstance(router_config, dict) else {}
     vlm_config = copy.deepcopy(raw_vlm_config) if isinstance(raw_vlm_config, dict) else {}
@@ -161,7 +162,7 @@ def load_sam3_bioclip25(runtime: Any) -> None:
     )
 
 
-def analyze_batch_results(runtime: Any, batch: torch.Tensor, request: RouterRequestOptions) -> List[Any]:
+def analyze_batch_results(runtime: Any, batch: torch.Tensor, request: RouterRequestOptions) -> list[Any]:
     if runtime.enabled and runtime.models_loaded and runtime.actual_pipeline == "sam3":
         analyses = sam3_runtime.analyze_sam3_batch(
             runtime,

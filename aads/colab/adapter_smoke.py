@@ -4,9 +4,10 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Iterable, Sequence
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence, cast
+from typing import Any, cast
 
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
@@ -59,7 +60,7 @@ RUN_ARTIFACT_MARKERS = {"outputs", "telemetry", "checkpoint_state", "artifacts"}
 
 
 @lru_cache(maxsize=128)
-def _load_inference_settings(config_env: Optional[str]) -> tuple[Path, int, float]:
+def _load_inference_settings(config_env: str | None) -> tuple[Path, int, float]:
     """Load inference settings from config. Cache expires after each call in long-running processes."""
     inference_cfg = dict(dict(get_config(environment=config_env)).get("inference", {}))
     return (
@@ -74,15 +75,15 @@ def _load_inference_settings(config_env: Optional[str]) -> tuple[Path, int, floa
     )
 
 
-def _default_adapter_root(config_env: Optional[str]) -> Path:
+def _default_adapter_root(config_env: str | None) -> Path:
     return _load_inference_settings(config_env)[0]
 
 
-def _target_size(config_env: Optional[str]) -> int:
+def _target_size(config_env: str | None) -> int:
     return _load_inference_settings(config_env)[1]
 
 
-def _confidence_spread_warning_threshold(config_env: Optional[str]) -> float:
+def _confidence_spread_warning_threshold(config_env: str | None) -> float:
     return _load_inference_settings(config_env)[2]
 
 
@@ -93,7 +94,7 @@ def _normalize_crop_name(crop_name: str) -> str:
     return normalized
 
 
-def _read_json_if_exists(path: Path, *, strict: bool = False) -> Dict[str, Any]:
+def _read_json_if_exists(path: Path, *, strict: bool = False) -> dict[str, Any]:
     if not path.exists():
         return {}
     try:
@@ -104,7 +105,7 @@ def _read_json_if_exists(path: Path, *, strict: bool = False) -> Dict[str, Any]:
         return {}
 
 
-def _extract_crop_name_from_payload(payload: Dict[str, Any]) -> Optional[str]:
+def _extract_crop_name_from_payload(payload: dict[str, Any]) -> str | None:
     if not isinstance(payload, dict):
         return None
 
@@ -127,13 +128,13 @@ def _extract_crop_name_from_payload(payload: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def _infer_crop_name_from_meta(adapter_dir: Path, *, strict_metadata: bool = False) -> Optional[str]:
+def _infer_crop_name_from_meta(adapter_dir: Path, *, strict_metadata: bool = False) -> str | None:
     meta = _read_json_if_exists(adapter_dir / "adapter_meta.json", strict=strict_metadata)
     class_to_idx = meta.get("class_to_idx", {})
     if not isinstance(class_to_idx, dict):
         return None
 
-    candidate_counts: Dict[str, int] = {}
+    candidate_counts: dict[str, int] = {}
     for raw_name in class_to_idx.keys():
         class_name = str(raw_name).strip().lower()
         if not class_name or class_name == "healthy":
@@ -169,7 +170,7 @@ def _iter_crop_metadata_candidates(adapter_dir: Path) -> Iterable[Path]:
             yield candidate
 
 
-def _infer_crop_name_from_adapter_dir(adapter_dir: Path, *, strict_metadata: bool = False) -> Optional[str]:
+def _infer_crop_name_from_adapter_dir(adapter_dir: Path, *, strict_metadata: bool = False) -> str | None:
     layout_crop, _layout_part = _infer_adapter_layout_crop_part(adapter_dir)
     if layout_crop is not None:
         return layout_crop
@@ -198,7 +199,7 @@ def _infer_crop_name_from_adapter_dir(adapter_dir: Path, *, strict_metadata: boo
     return None
 
 
-def _infer_adapter_layout_crop_part(adapter_dir: Path) -> tuple[Optional[str], Optional[str]]:
+def _infer_adapter_layout_crop_part(adapter_dir: Path) -> tuple[str | None, str | None]:
     if adapter_dir.name != "continual_sd_lora_adapter":
         return None, None
     parent_part = adapter_dir.parent.name.strip().lower()
@@ -210,12 +211,12 @@ def _infer_adapter_layout_crop_part(adapter_dir: Path) -> tuple[Optional[str], O
     return grandparent_crop, parent_part
 
 
-def _infer_part_name_from_adapter_dir(adapter_dir: Path) -> Optional[str]:
+def _infer_part_name_from_adapter_dir(adapter_dir: Path) -> str | None:
     _layout_crop, layout_part = _infer_adapter_layout_crop_part(adapter_dir)
     return layout_part
 
 
-def _infer_enclosing_run_crop_part(adapter_dir: Path) -> tuple[Optional[str], Optional[str]]:
+def _infer_enclosing_run_crop_part(adapter_dir: Path) -> tuple[str | None, str | None]:
     parts = list(adapter_dir.parts)
     lowered = [str(part).strip().lower() for part in parts]
     for index, part in enumerate(lowered):
@@ -249,7 +250,7 @@ def _adapter_layout_matches_enclosing_run(adapter_dir: Path) -> bool:
     return True
 
 
-def _resolve_crop_name(crop_name: Optional[str], *, adapter_dir: Path) -> str:
+def _resolve_crop_name(crop_name: str | None, *, adapter_dir: Path) -> str:
     if crop_name is not None:
         return _normalize_crop_name(crop_name)
     inferred = _infer_crop_name_from_adapter_dir(adapter_dir, strict_metadata=True)
@@ -340,8 +341,8 @@ def _adapter_source_rank(adapter_dir: Path) -> int:
 def _candidate_identity_key(
     *,
     adapter_dir: Path,
-    crop_name: Optional[str],
-    part_name: Optional[str],
+    crop_name: str | None,
+    part_name: str | None,
     run_id: str,
 ) -> str:
     if run_id:
@@ -370,7 +371,7 @@ def _iter_explicit_adapter_dir_candidates(path: Path) -> Iterable[Path]:
         yield path / relative
 
 
-def _iter_adapter_root_candidates(path: Path, *, crop_key: str, part_key: Optional[str] = None) -> Iterable[Path]:
+def _iter_adapter_root_candidates(path: Path, *, crop_key: str, part_key: str | None = None) -> Iterable[Path]:
     yield path
     yield path / "continual_sd_lora_adapter"
     if part_key:
@@ -380,7 +381,7 @@ def _iter_adapter_root_candidates(path: Path, *, crop_key: str, part_key: Option
     yield path / crop_key / "continual_sd_lora_adapter"
 
 
-def _first_adapter_dir(candidates: Iterable[Path]) -> Optional[Path]:
+def _first_adapter_dir(candidates: Iterable[Path]) -> Path | None:
     seen: set[str] = set()
     for candidate in candidates:
         candidate_key = str(candidate)
@@ -393,12 +394,12 @@ def _first_adapter_dir(candidates: Iterable[Path]) -> Optional[Path]:
 
 
 def _resolve_adapter_dir(
-    crop_name: Optional[str],
+    crop_name: str | None,
     *,
-    adapter_dir: Optional[str | Path] = None,
-    adapter_root: Optional[str | Path] = None,
-    part_name: Optional[str] = None,
-    config_env: Optional[str] = "colab",
+    adapter_dir: str | Path | None = None,
+    adapter_root: str | Path | None = None,
+    part_name: str | None = None,
+    config_env: str | None = "colab",
 ) -> Path:
     if adapter_dir is not None:
         root = Path(adapter_dir)
@@ -489,12 +490,12 @@ def _cached_load_adapter_context(
 
 
 def _load_adapter_context(
-    crop_name: Optional[str],
+    crop_name: str | None,
     *,
-    adapter_dir: Optional[str | Path] = None,
-    adapter_root: Optional[str | Path] = None,
-    part_name: Optional[str] = None,
-    config_env: Optional[str] = "colab",
+    adapter_dir: str | Path | None = None,
+    adapter_root: str | Path | None = None,
+    part_name: str | None = None,
+    config_env: str | None = "colab",
     device: str = "cuda",
 ) -> tuple[Path, str, IndependentCropAdapter]:
     resolved_dir = _resolve_adapter_dir(
@@ -515,11 +516,11 @@ def _load_adapter_context(
     )
 
 
-def _read_adapter_meta(adapter_dir: Path) -> Dict[str, Any]:
+def _read_adapter_meta(adapter_dir: Path) -> dict[str, Any]:
     return read_json_dict(adapter_dir / "adapter_meta.json")
 
 
-def _summary_from_meta(meta: Dict[str, Any]) -> Dict[str, Any]:
+def _summary_from_meta(meta: dict[str, Any]) -> dict[str, Any]:
     class_to_idx = meta.get("class_to_idx", {})
     ordered_classes = [
         name
@@ -544,7 +545,7 @@ def _summary_from_meta(meta: Dict[str, Any]) -> Dict[str, Any]:
 def _candidate_label(
     *,
     adapter_dir: Path,
-    crop_name: Optional[str],
+    crop_name: str | None,
     backbone_model_name: str,
     class_count: int,
     run_id: str,
@@ -571,9 +572,9 @@ def _iter_adapter_meta_paths(root: Path) -> Iterable[Path]:
             yield Path(dirpath) / "adapter_meta.json"
 
 
-def _normalize_search_roots(search_roots: Sequence[str | Path]) -> List[Path]:
+def _normalize_search_roots(search_roots: Sequence[str | Path]) -> list[Path]:
     resolved_pairs = [(Path(raw_root), Path(raw_root).resolve(strict=False)) for raw_root in search_roots]
-    kept: List[tuple[Path, Path]] = []
+    kept: list[tuple[Path, Path]] = []
     for index, (root, root_key) in enumerate(resolved_pairs):
         if any(
             index != other_index and (root_key == other_key or root_key.is_relative_to(other_key))
@@ -587,15 +588,15 @@ def _normalize_search_roots(search_roots: Sequence[str | Path]) -> List[Path]:
 
 
 def discover_adapter_candidates(
-    search_roots: Optional[Sequence[str | Path]] = None,
+    search_roots: Sequence[str | Path] | None = None,
     *,
-    crop_name: Optional[str] = None,
+    crop_name: str | None = None,
     collapse_run_mirrors: bool = True,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Search one or more roots for adapter bundles and return selection-ready metadata."""
     requested_crop = _normalize_crop_name(crop_name) if crop_name else None
     roots = _normalize_search_roots(search_roots or DEFAULT_DISCOVERY_ROOTS)
-    candidates_by_identity: Dict[str, Dict[str, Any]] = {}
+    candidates_by_identity: dict[str, dict[str, Any]] = {}
     seen: set[str] = set()
 
     for root in roots:
@@ -689,11 +690,11 @@ def discover_adapter_candidates(
 
 def _flatten_prediction(
     image_name: str,
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     *,
     resolved_adapter_dir: Path,
-    view_name: Optional[str] = None,
-) -> Dict[str, Any]:
+    view_name: str | None = None,
+) -> dict[str, Any]:
     disease = dict(payload.get("disease", {}))
     ood = dict(payload.get("ood_analysis", {}))
     row = {
@@ -799,7 +800,7 @@ def _view_error_row(
     resolved_adapter_dir: Path,
     view_name: str,
     error: Exception,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     row = _error_row(Path(image_name), resolved_adapter_dir=resolved_adapter_dir, error=error)
     row["view_name"] = str(view_name)
     return row
@@ -813,7 +814,7 @@ def _predict_image_view(
     target_size: int,
     resolved_adapter_dir: Path,
     view_name: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     image_tensor = _prepare_view_tensor(image, target_size=target_size, view_name=view_name)
     payload = adapter.predict_with_ood(image_tensor)
     return _flatten_prediction(
@@ -851,7 +852,7 @@ def _occlusion_sensitivity_grid(
     target_class_index: int,
     baseline_confidence: float,
     grid_size: int,
-) -> List[List[float]]:
+) -> list[list[float]]:
     import torch
 
     if not torch.is_tensor(image_tensor):
@@ -898,7 +899,7 @@ def _occlusion_sensitivity_grid(
 
 
 def _add_occlusion_visualization(
-    result: Dict[str, Any],
+    result: dict[str, Any],
     image: Image.Image,
     *,
     adapter: IndependentCropAdapter,
@@ -942,7 +943,7 @@ def _add_occlusion_visualization(
     }
 
 
-def _normalization_error_visualization(method: str, error: Exception) -> Dict[str, Any]:
+def _normalization_error_visualization(method: str, error: Exception) -> dict[str, Any]:
     return {
         "status": "unavailable",
         "method": str(method),
@@ -990,7 +991,7 @@ def _patch_grid_shape(patch_count: int, config: Any) -> tuple[int, int]:
     return 1, count
 
 
-def _normalize_heatmap_tensor(values: Any, *, rows: int, cols: int) -> List[List[float]]:
+def _normalize_heatmap_tensor(values: Any, *, rows: int, cols: int) -> list[list[float]]:
 
     heatmap = values.detach().float().reshape(int(rows), int(cols)).cpu()
     heatmap = heatmap - heatmap.min()
@@ -1004,7 +1005,7 @@ def _extract_attention_heatmap(
     image_tensor: Any,
     *,
     adapter: IndependentCropAdapter,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     import torch
 
     if not torch.is_tensor(image_tensor):
@@ -1099,7 +1100,7 @@ def _resolve_attention_config(model: Any, trainer: Any) -> Any:
 
 
 def _add_attention_visualization(
-    result: Dict[str, Any],
+    result: dict[str, Any],
     image: Image.Image,
     *,
     adapter: IndependentCropAdapter,
@@ -1130,7 +1131,7 @@ def _add_attention_visualization(
 
 
 def _add_prediction_visualization(
-    result: Dict[str, Any],
+    result: dict[str, Any],
     image: Image.Image,
     *,
     adapter: IndependentCropAdapter,
@@ -1160,11 +1161,11 @@ def _add_prediction_visualization(
     )
 
 
-def _normalize_requested_views(robust_views: Optional[Sequence[str]]) -> List[str]:
+def _normalize_requested_views(robust_views: Sequence[str] | None) -> list[str]:
     raw_views = list(robust_views or DEFAULT_ROBUST_VIEWS)
     if not raw_views:
         raise ValueError("robust_views must contain at least one view name when robust mode is enabled.")
-    normalized: List[str] = []
+    normalized: list[str] = []
     seen: set[str] = set()
     for view_name in raw_views:
         normalized_name = str(view_name).strip().lower()
@@ -1185,11 +1186,11 @@ def _normalize_requested_views(robust_views: Optional[Sequence[str]]) -> List[st
 
 
 def _view_consistency_summary(
-    views: Sequence[Dict[str, Any]],
+    views: Sequence[dict[str, Any]],
     *,
     primary_view: str,
     confidence_spread_warning_threshold: float = DEFAULT_CONFIDENCE_SPREAD_WARNING_THRESHOLD,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     successful = [row for row in views if row.get("status") != "error"]
     successful_names = [str(row.get("view_name", "")) for row in successful if row.get("view_name")]
     failed_names = [str(row.get("view_name", "")) for row in views if row.get("status") == "error" and row.get("view_name")]
@@ -1208,7 +1209,7 @@ def _view_consistency_summary(
         for row in successful
         if row.get("confidence") is not None
     ]
-    warning_codes: List[str] = []
+    warning_codes: list[str] = []
     distinct_classes = {value for value in predicted_classes.values() if value is not None}
     if len(distinct_classes) > 1:
         warning_codes.append("view_class_disagreement")
@@ -1242,13 +1243,13 @@ def _view_consistency_summary(
 
 
 def _uncertainty_diagnostics(
-    row: Dict[str, Any],
+    row: dict[str, Any],
     *,
-    view_consistency: Dict[str, Any],
-) -> Dict[str, Any]:
+    view_consistency: dict[str, Any],
+) -> dict[str, Any]:
     raw_ood_analysis = row.get("ood_analysis")
     ood_analysis = dict(raw_ood_analysis) if isinstance(raw_ood_analysis, dict) else {}
-    warning_codes: List[str] = []
+    warning_codes: list[str] = []
     status = str(row.get("status", "")).strip().lower()
     if status == "error":
         warning_codes.append("prediction_error")
@@ -1268,7 +1269,7 @@ def _uncertainty_diagnostics(
     if not bool(view_consistency.get("stable")):
         warning_codes.append("view_instability")
 
-    diagnostics: Dict[str, Any] = {
+    diagnostics: dict[str, Any] = {
         "confidence_source": "top1_softmax",
         "confidence_is_calibrated": False,
         "status": status,
@@ -1297,14 +1298,14 @@ def _predict_single_image_robust(
     adapter: IndependentCropAdapter,
     target_size: int,
     resolved_adapter_dir: Path,
-    config_env: Optional[str],
+    config_env: str | None,
     robust_views: Sequence[str],
     explain_prediction: bool = False,
     explanation_grid_size: int = DEFAULT_EXPLANATION_GRID_SIZE,
     explanation_method: str = DEFAULT_EXPLANATION_METHOD,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     image_name = image_path.name
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     with Image.open(image_path) as opened_image:
         base_image = opened_image.convert("RGB")
         for view_name in robust_views:
@@ -1373,7 +1374,7 @@ def _predict_image_row(
     explain_prediction: bool = False,
     explanation_grid_size: int = DEFAULT_EXPLANATION_GRID_SIZE,
     explanation_method: str = DEFAULT_EXPLANATION_METHOD,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     with Image.open(image_path) as image:
         base_image = image.convert("RGB")
         row = _predict_image_view(
@@ -1428,8 +1429,8 @@ def _heatmap_overlay_image(base_image: Image.Image, heatmap: Sequence[Sequence[f
 
 def build_prediction_visualization_images(
     image_path: str | Path,
-    result: Dict[str, Any],
-) -> Dict[str, Image.Image]:
+    result: dict[str, Any],
+) -> dict[str, Image.Image]:
     """Build notebook-display images from a prediction result visualization payload."""
     visualization = dict(result.get("visualization", {}))
     if visualization.get("method") not in {"occlusion_sensitivity", "attention_map"}:
@@ -1453,7 +1454,7 @@ def build_prediction_visualization_images(
     }
 
 
-def _error_row(image_path: Path, *, resolved_adapter_dir: Path, error: Exception) -> Dict[str, Any]:
+def _error_row(image_path: Path, *, resolved_adapter_dir: Path, error: Exception) -> dict[str, Any]:
     return {
         "image_name": image_path.name,
         "image_path": str(image_path),
@@ -1474,14 +1475,14 @@ def _error_row(image_path: Path, *, resolved_adapter_dir: Path, error: Exception
 
 
 def load_adapter_summary(
-    crop_name: Optional[str],
-    adapter_dir: Optional[str | Path] = None,
-    adapter_root: Optional[str | Path] = None,
-    config_env: Optional[str] = "colab",
+    crop_name: str | None,
+    adapter_dir: str | Path | None = None,
+    adapter_root: str | Path | None = None,
+    config_env: str | None = "colab",
     device: str = "cuda",
     *,
-    part_name: Optional[str] = None,
-) -> Dict[str, Any]:
+    part_name: str | None = None,
+) -> dict[str, Any]:
     """Resolve an adapter bundle and return a compact metadata summary."""
     resolved_dir = _resolve_adapter_dir(
         crop_name,
@@ -1516,19 +1517,19 @@ def load_adapter_summary(
 
 def predict_single_image(
     image_path: str | Path,
-    crop_name: Optional[str],
-    adapter_dir: Optional[str | Path] = None,
-    adapter_root: Optional[str | Path] = None,
-    config_env: Optional[str] = "colab",
+    crop_name: str | None,
+    adapter_dir: str | Path | None = None,
+    adapter_root: str | Path | None = None,
+    config_env: str | None = "colab",
     device: str = "cuda",
     enable_robust_smoke: bool = False,
-    robust_views: Optional[Sequence[str]] = None,
+    robust_views: Sequence[str] | None = None,
     explain_prediction: bool = False,
     explanation_grid_size: int = DEFAULT_EXPLANATION_GRID_SIZE,
     explanation_method: str = DEFAULT_EXPLANATION_METHOD,
     *,
-    part_name: Optional[str] = None,
-) -> Dict[str, Any]:
+    part_name: str | None = None,
+) -> dict[str, Any]:
     """Run a single direct adapter prediction for a smoke test."""
     resolved_dir, _, adapter = _load_adapter_context(
         crop_name,
@@ -1570,14 +1571,14 @@ def _iter_image_candidates(root: Path) -> Iterable[Path]:
 
 def predict_image_folder(
     image_dir: str | Path,
-    crop_name: Optional[str],
-    adapter_dir: Optional[str | Path] = None,
-    adapter_root: Optional[str | Path] = None,
-    config_env: Optional[str] = "colab",
+    crop_name: str | None,
+    adapter_dir: str | Path | None = None,
+    adapter_root: str | Path | None = None,
+    config_env: str | None = "colab",
     device: str = "cuda",
     *,
-    part_name: Optional[str] = None,
-) -> List[Dict[str, Any]]:
+    part_name: str | None = None,
+) -> list[dict[str, Any]]:
     """Run direct adapter predictions for all supported images in a folder."""
     folder = Path(image_dir)
     if not folder.is_dir():
@@ -1595,7 +1596,7 @@ def predict_image_folder(
     )
     target_size = _target_size(config_env)
 
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for image_path in _iter_image_candidates(folder):
         try:
             row = _predict_image_row(

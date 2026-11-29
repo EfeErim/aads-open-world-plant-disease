@@ -7,7 +7,7 @@ import logging
 import shutil
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from aads.shared.coercion import utc_now_iso
 from aads.shared.contracts import CheckpointRecord
@@ -40,17 +40,17 @@ class TrainingCheckpointManager:
     def _write_json(self, path: Path, payload: Any) -> None:
         write_json(path, payload, ensure_ascii=False)
 
-    def _load_index(self) -> List[Dict[str, Any]]:
+    def _load_index(self) -> list[dict[str, Any]]:
         payload = self._read_json(self.index_path, [])
         if isinstance(payload, list):
             return [dict(item) for item in payload if isinstance(item, dict)]
         return []
 
-    def _store_index(self, rows: List[Dict[str, Any]]) -> None:
+    def _store_index(self, rows: list[dict[str, Any]]) -> None:
         ordered = sorted(rows, key=lambda row: str(row.get("created_at", "")))
         self._write_json(self.index_path, ordered)
 
-    def get_latest(self) -> Optional[Dict[str, Any]]:
+    def get_latest(self) -> dict[str, Any] | None:
         payload = self._read_json(self.latest_manifest_path, None)
         return dict(payload) if isinstance(payload, dict) else None
 
@@ -62,8 +62,8 @@ class TrainingCheckpointManager:
         reason: str,
         run_id: str,
         mark_best: bool = False,
-        val_loss: Optional[float] = None,
-    ) -> Dict[str, Any]:
+        val_loss: float | None = None,
+    ) -> dict[str, Any]:
         session_state = session.snapshot_state()
         progress_state = dict(session_state.get("progress_state", {}))
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
@@ -122,8 +122,8 @@ class TrainingCheckpointManager:
             if isinstance(best, dict) and isinstance(best.get("path"), str):
                 best_path = Path(best["path"]).resolve()
 
-        kept: List[Dict[str, Any]] = []
-        removed: List[Dict[str, Any]] = []
+        kept: list[dict[str, Any]] = []
+        removed: list[dict[str, Any]] = []
         rolling_kept = 0
         for row in rows:
             row_path = Path(str(row.get("path", "")))

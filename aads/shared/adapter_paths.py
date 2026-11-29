@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Iterable, Optional
 
 ADAPTER_BUNDLE_DIR_NAME = "continual_sd_lora_adapter"
 DEFAULT_PART_NAME = "unspecified"
@@ -17,7 +17,7 @@ def normalize_adapter_name(value: object, *, default: str = DEFAULT_PART_NAME) -
 def build_adapter_bundle_root(
     base_dir: str | Path,
     crop_name: str,
-    part_name: Optional[str] = None,
+    part_name: str | None = None,
 ) -> Path:
     root = Path(base_dir)
     crop_key = normalize_adapter_name(crop_name)
@@ -28,7 +28,7 @@ def build_adapter_bundle_root(
 def build_adapter_bundle_dir(
     base_dir: str | Path,
     crop_name: str,
-    part_name: Optional[str] = None,
+    part_name: str | None = None,
 ) -> Path:
     return build_adapter_bundle_root(base_dir, crop_name, part_name) / ADAPTER_BUNDLE_DIR_NAME
 
@@ -40,8 +40,8 @@ def is_adapter_bundle_dir(path: str | Path) -> bool:
 
 def iter_adapter_bundle_candidates(
     base_dir: str | Path,
-    crop_name: Optional[str] = None,
-    part_name: Optional[str] = None,
+    crop_name: str | None = None,
+    part_name: str | None = None,
 ) -> Iterable[Path]:
     root = Path(base_dir)
     crop_key = normalize_adapter_name(crop_name) if crop_name is not None else ""
@@ -61,8 +61,8 @@ def iter_adapter_bundle_candidates(
 
 def resolve_adapter_bundle_dir(
     base_dir: str | Path,
-    crop_name: Optional[str] = None,
-    part_name: Optional[str] = None,
+    crop_name: str | None = None,
+    part_name: str | None = None,
 ) -> Path:
     base_path = Path(base_dir)
     # If base_dir itself is an adapter bundle, return it directly

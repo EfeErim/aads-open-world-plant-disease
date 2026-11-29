@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any, Dict, Iterable, List, Optional, Tuple, cast
+from typing import Any, cast
 
 import torch
 
@@ -17,24 +18,24 @@ class _ArtifactMetricState:
     conformal_hits: int = 0
     conformal_total: int = 0
     conformal_set_size_total: int = 0
-    mixed_ood_labels: List[int] = field(default_factory=list)
-    mixed_ood_scores: List[float] = field(default_factory=list)
-    mixed_ood_scores_by_method: Dict[str, List[float]] = field(default_factory=dict)
-    mixed_ood_sample_types: List[Optional[str]] = field(default_factory=list)
+    mixed_ood_labels: list[int] = field(default_factory=list)
+    mixed_ood_scores: list[float] = field(default_factory=list)
+    mixed_ood_scores_by_method: dict[str, list[float]] = field(default_factory=dict)
+    mixed_ood_sample_types: list[str | None] = field(default_factory=list)
     primary_score_method: str = "ensemble"
-    semantic_labels: List[int] = field(default_factory=list)
-    semantic_preds: List[int] = field(default_factory=list)
-    confidence_labels: List[int] = field(default_factory=list)
-    confidence_preds: List[int] = field(default_factory=list)
+    semantic_labels: list[int] = field(default_factory=list)
+    semantic_preds: list[int] = field(default_factory=list)
+    confidence_labels: list[int] = field(default_factory=list)
+    confidence_preds: list[int] = field(default_factory=list)
 
 
-def _safe_label_name(idx_to_class: Dict[int, str], label: int) -> str:
+def _safe_label_name(idx_to_class: dict[int, str], label: int) -> str:
     if int(label) < 0:
         return ""
     return str(idx_to_class.get(int(label), int(label)))
 
 
-def _resolve_candidate_score_payload(detector: Any, ood: Dict[str, Any]) -> tuple[str, Dict[str, torch.Tensor]]:
+def _resolve_candidate_score_payload(detector: Any, ood: dict[str, Any]) -> tuple[str, dict[str, torch.Tensor]]:
     primary_method = str(
         ood.get("primary_score_method", getattr(detector, "primary_score_method", "ensemble")) or "ensemble"
     ).strip().lower()
@@ -66,15 +67,15 @@ def _update_detector_artifact_state_for_batch(
     state: _ArtifactMetricState,
     *,
     detector: Any,
-    idx_to_class: Dict[int, str],
+    idx_to_class: dict[int, str],
     features: torch.Tensor,
     logits: torch.Tensor,
     labels: torch.Tensor,
     predictions: torch.Tensor,
     ood_loader_present: bool,
     is_ood_loader: bool,
-    batch_sample_types: Optional[List[Optional[str]]] = None,
-    ood_payload: Optional[Dict[str, Any]] = None,
+    batch_sample_types: list[str | None] | None = None,
+    ood_payload: dict[str, Any] | None = None,
 ) -> None:
     ood = dict(ood_payload or detector.score(features, logits, predicted_labels=predictions))
     primary_method, candidate_scores = _resolve_candidate_score_payload(detector, ood)
@@ -141,7 +142,7 @@ def _infer_ood_type_from_path(image_path: Any, *, split_name: str) -> str:
     return str(relative_parts[0])
 
 
-def _resolve_loader_image_paths(eval_loader: Iterable[Dict[str, torch.Tensor]]) -> Optional[List[str]]:
+def _resolve_loader_image_paths(eval_loader: Iterable[dict[str, torch.Tensor]]) -> list[str] | None:
     dataset = getattr(eval_loader, "dataset", None)
     image_paths = getattr(dataset, "image_paths", None)
     if not isinstance(image_paths, list):
@@ -150,8 +151,8 @@ def _resolve_loader_image_paths(eval_loader: Iterable[Dict[str, torch.Tensor]]) 
 
 
 def _resolve_loader_sample_types(
-    eval_loader: Iterable[Dict[str, torch.Tensor]], *, is_ood_loader: bool
-) -> Optional[List[str]]:
+    eval_loader: Iterable[dict[str, torch.Tensor]], *, is_ood_loader: bool
+) -> list[str] | None:
     if not is_ood_loader:
         return None
     dataset = getattr(eval_loader, "dataset", None)
@@ -165,7 +166,7 @@ def _resolve_loader_sample_types(
     return [_infer_ood_type_from_path(path, split_name=split_name) for path in list(image_paths)]
 
 
-def _build_ood_type_breakdown(state: _ArtifactMetricState) -> Dict[str, Any]:
+def _build_ood_type_breakdown(state: _ArtifactMetricState) -> dict[str, Any]:
     if not state.mixed_ood_sample_types or not state.mixed_ood_scores_by_method:
         return {}
 
@@ -180,7 +181,7 @@ def _build_ood_type_breakdown(state: _ArtifactMetricState) -> Dict[str, Any]:
     if not id_indices or not ood_types:
         return {}
 
-    breakdown: Dict[str, Any] = {}
+    breakdown: dict[str, Any] = {}
     for ood_type in ood_types:
         ood_indices = [
             idx
@@ -189,7 +190,7 @@ def _build_ood_type_breakdown(state: _ArtifactMetricState) -> Dict[str, Any]:
         ]
         if not ood_indices:
             continue
-        method_metrics: Dict[str, Any] = {}
+        method_metrics: dict[str, Any] = {}
         for method_name, all_scores in state.mixed_ood_scores_by_method.items():
             labels = ([0] * len(id_indices)) + ([1] * len(ood_indices))
             scores = [float(all_scores[idx]) for idx in id_indices] + [float(all_scores[idx]) for idx in ood_indices]
@@ -213,18 +214,18 @@ def _build_ood_type_breakdown(state: _ArtifactMetricState) -> Dict[str, Any]:
 
 
 def _append_prediction_rows_for_batch(
-    prediction_rows: List[Dict[str, Any]],
+    prediction_rows: list[dict[str, Any]],
     *,
-    idx_to_class: Dict[int, str],
+    idx_to_class: dict[int, str],
     logits: torch.Tensor,
     labels: torch.Tensor,
     predictions: torch.Tensor,
-    image_paths: Optional[List[str]],
+    image_paths: list[str] | None,
     image_offset: int,
     sample_origin: str,
     split_name: str,
-    batch_sample_types: Optional[List[Optional[str]]] = None,
-    ood_payload: Optional[Dict[str, Any]] = None,
+    batch_sample_types: list[str | None] | None = None,
+    ood_payload: dict[str, Any] | None = None,
 ) -> None:
     probabilities = torch.softmax(logits.detach(), dim=1)
     class_confidence = probabilities.max(dim=1).values.detach().cpu().tolist()
@@ -232,8 +233,8 @@ def _append_prediction_rows_for_batch(
     prediction_values = predictions.detach().cpu().tolist()
 
     primary_method = ""
-    primary_scores: List[Any] = []
-    ood_flags: List[Any] = []
+    primary_scores: list[Any] = []
+    ood_flags: list[Any] = []
     if isinstance(ood_payload, dict) and ood_payload:
         primary_method = str(ood_payload.get("primary_score_method", "") or "").strip()
         primary_score_value = ood_payload.get("primary_score")
@@ -321,10 +322,10 @@ def _build_per_class_metrics(
     recall: torch.Tensor,
     recall_mask: torch.Tensor,
     support: torch.Tensor,
-) -> tuple[Dict[str, float], Dict[str, int]]:
+) -> tuple[dict[str, float], dict[str, int]]:
     idx_to_class = {idx: name for name, idx in trainer.class_to_idx.items()}
-    per_class_accuracy: Dict[str, float] = {}
-    per_class_support: Dict[str, int] = {}
+    per_class_accuracy: dict[str, float] = {}
+    per_class_support: dict[str, int] = {}
     for class_index in range(num_classes):
         class_name = str(idx_to_class.get(class_index, class_index))
         per_class_accuracy[class_name] = (
@@ -337,13 +338,13 @@ def _build_per_class_metrics(
 def _rank_worst_classes(
     *,
     num_classes: int,
-    class_to_idx: Dict[str, int],
-    per_class_accuracy: Dict[str, float],
-    per_class_support: Dict[str, int],
-) -> List[Dict[str, Any]]:
+    class_to_idx: dict[str, int],
+    per_class_accuracy: dict[str, float],
+    per_class_support: dict[str, int],
+) -> list[dict[str, Any]]:
     idx_to_class = {idx: name for name, idx in class_to_idx.items()}
 
-    def _worst_class_sort_key(item: Dict[str, Any]) -> tuple[float, int, str]:
+    def _worst_class_sort_key(item: dict[str, Any]) -> tuple[float, int, str]:
         return (float(item["accuracy"]), -int(item["support"]), str(item["class_name"]))
 
     return sorted(
@@ -374,12 +375,12 @@ def _update_detector_artifact_state(
     state: _ArtifactMetricState,
     *,
     detector: Any,
-    idx_to_class: Dict[int, str],
+    idx_to_class: dict[int, str],
     trainer: Any,
-    eval_loader: Iterable[Dict[str, torch.Tensor]],
+    eval_loader: Iterable[dict[str, torch.Tensor]],
     ood_loader_present: bool,
     is_ood_loader: bool,
-    prediction_rows: Optional[List[Dict[str, Any]]] = None,
+    prediction_rows: list[dict[str, Any]] | None = None,
 ) -> None:
     sample_types = _resolve_loader_sample_types(eval_loader, is_ood_loader=is_ood_loader)
     image_paths = _resolve_loader_image_paths(eval_loader)
@@ -412,7 +413,7 @@ def _update_detector_artifact_state(
                 predictions=predictions,
                 ood_loader_present=ood_loader_present,
                 is_ood_loader=is_ood_loader,
-                batch_sample_types=cast(List[Optional[str]], batch_sample_types),
+                batch_sample_types=cast(list[str | None], batch_sample_types),
                 ood_payload=ood_payload,
             )
             if prediction_rows is not None:
@@ -426,7 +427,7 @@ def _update_detector_artifact_state(
                     image_offset=sample_offset,
                     sample_origin=("ood" if is_ood_loader else "in_distribution"),
                     split_name=str(getattr(getattr(eval_loader, "dataset", None), "split", "") or ""),
-                    batch_sample_types=cast(List[Optional[str]], batch_sample_types),
+                    batch_sample_types=cast(list[str | None], batch_sample_types),
                     ood_payload=ood_payload,
                 )
             sample_offset += batch_size
@@ -472,14 +473,14 @@ def _finalize_artifact_metric_state(payload: EvaluationArtifactsPayload, state: 
 
 def _evaluate_model_core(
     trainer: Any,
-    loader: Iterable[Dict[str, torch.Tensor]],
+    loader: Iterable[dict[str, torch.Tensor]],
     *,
     detector: Any = None,
-    artifact_state: Optional[_ArtifactMetricState] = None,
-    idx_to_class: Optional[Dict[int, str]] = None,
+    artifact_state: _ArtifactMetricState | None = None,
+    idx_to_class: dict[int, str] | None = None,
     ood_loader_present: bool = False,
-    prediction_rows: Optional[List[Dict[str, Any]]] = None,
-) -> Optional[Tuple[ValidationReport, List[int], List[int]]]:
+    prediction_rows: list[dict[str, Any]] | None = None,
+) -> tuple[ValidationReport, list[int], list[int]] | None:
     if getattr(trainer, "classifier", None) is None:
         return None
 
@@ -488,8 +489,8 @@ def _evaluate_model_core(
     total_loss = 0.0
     total_samples = 0
     total_correct = 0
-    all_labels: List[torch.Tensor] = []
-    all_preds: List[torch.Tensor] = []
+    all_labels: list[torch.Tensor] = []
+    all_preds: list[torch.Tensor] = []
     image_paths = _resolve_loader_image_paths(loader)
     image_offset = 0
     split_name = str(getattr(getattr(loader, "dataset", None), "split", "") or "")
@@ -615,22 +616,22 @@ def _evaluate_model_core(
     return report, labels.tolist(), preds.tolist()
 
 
-def evaluate_model(trainer: Any, loader: Iterable[Dict[str, torch.Tensor]]) -> Optional[ValidationReport]:
+def evaluate_model(trainer: Any, loader: Iterable[dict[str, torch.Tensor]]) -> ValidationReport | None:
     result = _evaluate_model_core(trainer, loader)
     return None if result is None else result[0]
 
 
 def evaluate_model_with_artifact_metrics(
     trainer: Any,
-    loader: Iterable[Dict[str, torch.Tensor]],
+    loader: Iterable[dict[str, torch.Tensor]],
     *,
-    ood_loader: Optional[Iterable[Dict[str, torch.Tensor]]] = None,
-) -> Optional[EvaluationArtifactsPayload]:
+    ood_loader: Iterable[dict[str, torch.Tensor]] | None = None,
+) -> EvaluationArtifactsPayload | None:
     detector = getattr(trainer, "ood_detector", None)
     idx_to_class = {idx: name for name, idx in dict(getattr(trainer, "class_to_idx", {})).items()}
     can_collect = _can_collect_detector_artifacts(trainer, detector)
     state = _ArtifactMetricState() if can_collect else None
-    prediction_rows: List[Dict[str, Any]] = []
+    prediction_rows: list[dict[str, Any]] = []
 
     result = _evaluate_model_core(
         trainer,

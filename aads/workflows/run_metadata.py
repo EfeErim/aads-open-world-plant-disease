@@ -4,14 +4,14 @@ import importlib.metadata
 import logging
 import subprocess
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from aads.shared.hash_utils import sha256_file
 from aads.shared.json_utils import read_json
 
 logger = logging.getLogger(__name__)
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 
 
 def _git_output(repo_root: Path, *args: str) -> str:
@@ -37,7 +37,7 @@ def _git_output(repo_root: Path, *args: str) -> str:
     return str(completed.stdout).strip()
 
 
-def collect_git_context(repo_root: Path) -> Dict[str, Any]:
+def collect_git_context(repo_root: Path) -> dict[str, Any]:
     return {
         "head": _git_output(repo_root, "rev-parse", "HEAD"),
         "head_short": _git_output(repo_root, "rev-parse", "--short", "HEAD"),
@@ -46,8 +46,8 @@ def collect_git_context(repo_root: Path) -> Dict[str, Any]:
     }
 
 
-def collect_package_versions() -> Dict[str, str]:
-    versions: Dict[str, str] = {}
+def collect_package_versions() -> dict[str, str]:
+    versions: dict[str, str] = {}
     for package_name in (
         "torch",
         "torchvision",
@@ -102,7 +102,7 @@ def read_dataset_manifest_payload(crop_root: Path) -> JsonDict:
     return read_json(manifest_path, default={}, expect_type=dict)
 
 
-def resolve_part_name(*, runtime_dataset_key: str, manifest_payload: Dict[str, Any]) -> str:
+def resolve_part_name(*, runtime_dataset_key: str, manifest_payload: dict[str, Any]) -> str:
     manifest_part_name = str(manifest_payload.get("part_name", "") or "").strip().lower()
     if manifest_part_name:
         return manifest_part_name
@@ -113,6 +113,6 @@ def resolve_part_name(*, runtime_dataset_key: str, manifest_payload: Dict[str, A
     return "unspecified"
 
 
-def normalize_part_name(part_name: Optional[str]) -> str:
+def normalize_part_name(part_name: str | None) -> str:
     normalized = str(part_name or "").strip().lower()
     return normalized or "unspecified"

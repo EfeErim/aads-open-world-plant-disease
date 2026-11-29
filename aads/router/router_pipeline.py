@@ -1,5 +1,5 @@
 import logging
-from typing import Any, Dict, List, Optional, Tuple, cast
+from typing import Any, cast
 
 import torch
 from PIL import Image
@@ -36,7 +36,7 @@ from aads.router.vlm_stages import (
 from aads.shared.contracts import RouterAnalysisResult, RouterRequestOptions
 
 
-def normalize_sam3_results(results: Dict[str, Any], empty_tensor_factory: Any) -> Dict[str, Any]:
+def normalize_sam3_results(results: dict[str, Any], empty_tensor_factory: Any) -> dict[str, Any]:
     """Normalize SAM3 post-process outputs to stable masks/boxes/scores contract."""
     masks = results.get('masks', empty_tensor_factory())
     boxes = results.get('boxes', empty_tensor_factory())
@@ -49,7 +49,7 @@ def normalize_sam3_results(results: Dict[str, Any], empty_tensor_factory: Any) -
     }
 
 
-def sam3_error_result(error: Exception) -> Dict[str, Any]:
+def sam3_error_result(error: Exception) -> dict[str, Any]:
     """Build stable error payload for SAM3 inference failures."""
     return {'masks': [], 'boxes': [], 'scores': [], 'error': str(error)}
 
@@ -61,8 +61,8 @@ def sam3_error_result(error: Exception) -> Dict[str, Any]:
 logger = logging.getLogger(__name__)
 
 
-def _normalize_crop_part_compatibility(crop_mapping: Dict[str, Any]) -> Dict[str, List[str]]:
-    compatibility: Dict[str, List[str]] = {}
+def _normalize_crop_part_compatibility(crop_mapping: dict[str, Any]) -> dict[str, list[str]]:
+    compatibility: dict[str, list[str]] = {}
     for crop_name, crop_data in crop_mapping.items():
         if not isinstance(crop_data, dict):
             continue
@@ -70,7 +70,7 @@ def _normalize_crop_part_compatibility(crop_mapping: Dict[str, Any]) -> Dict[str
         if not isinstance(parts, list):
             continue
         normalized_crop = str(crop_name).strip().lower()
-        normalized_parts: List[str] = []
+        normalized_parts: list[str] = []
         for part_name in parts:
             normalized_part = normalize_part_label(part_name)
             if normalized_part:
@@ -85,19 +85,19 @@ class RouterPipeline:
      Unified VLM pipeline (SAM3 + BioCLIP-2.5 only).
     """
 
-    def __init__(self, config: Dict, device: str = 'cuda'):
+    def __init__(self, config: dict, device: str = 'cuda'):
         self.device = torch.device(device if torch.cuda.is_available() else 'cpu')
         self.config = config
         surface_config = build_pipeline_surface_config(config)
         self.vlm_config = surface_config.vlm_config
         self._base_vlm_config = surface_config.base_vlm_config
-        self.active_profile: Optional[str] = None
-        self.policy_graph: Dict[str, Dict[str, Any]] = {}
+        self.active_profile: str | None = None
+        self.policy_graph: dict[str, dict[str, Any]] = {}
         self.set_runtime_profile(resolve_requested_profile(self.vlm_config), suppress_warning=True)
 
         # Pipeline mode is SAM3-only
         self.pipeline_mode = 'sam3'
-        self.actual_pipeline: Optional[str] = None  # Will be set to 'sam3' after load_models
+        self.actual_pipeline: str | None = None  # Will be set to 'sam3' after load_models
 
         self._refresh_runtime_controls()
 
@@ -108,12 +108,12 @@ class RouterPipeline:
             self.vlm_config.get('strict_taxonomy_loading', self.use_dynamic_taxonomy),
             default=self.use_dynamic_taxonomy,
         )
-        self.runtime_warnings: List[str] = []
+        self.runtime_warnings: list[str] = []
 
         crop_mapping = surface_config.crop_mapping
-        self.crop_labels: List[str] = []
-        self.part_labels: List[str] = []
-        self.crop_part_compatibility: Dict[str, List[str]] = {}
+        self.crop_labels: list[str] = []
+        self.part_labels: list[str] = []
+        self.crop_part_compatibility: dict[str, list[str]] = {}
         self._initialize_taxonomy_surface(crop_mapping)
 
         # SAM model placeholders
@@ -123,11 +123,11 @@ class RouterPipeline:
         # BioCLIP model placeholders (can be BioCLIP-2.5 or BioCLIP-2)
         self.bioclip: Any = None
         self.bioclip_processor: Any = None
-        self._open_clip_text_embedding_cache: Dict[Tuple[str, ...], torch.Tensor] = {}
+        self._open_clip_text_embedding_cache: dict[tuple[str, ...], torch.Tensor] = {}
 
         # Backend tracking
-        self.sam_backend: Optional[str] = None
-        self.bioclip_backend: Optional[str] = None
+        self.sam_backend: str | None = None
+        self.bioclip_backend: str | None = None
         self.models_loaded = False
 
         # Log GPU availability for debugging
@@ -145,7 +145,7 @@ class RouterPipeline:
                 torch.cuda.get_device_properties(0).total_memory / 1e9,
             )
 
-    def _initialize_taxonomy_surface(self, crop_mapping: Dict[str, Any]) -> None:
+    def _initialize_taxonomy_surface(self, crop_mapping: dict[str, Any]) -> None:
         taxonomy_available = self._try_load_taxonomy()
         if taxonomy_available:
             self._try_load_crop_part_compatibility()
@@ -155,7 +155,7 @@ class RouterPipeline:
         if not self.crop_part_compatibility:
             self.crop_part_compatibility = _normalize_crop_part_compatibility(crop_mapping)
 
-    def _merge_configured_router_surface(self, crop_mapping: Dict[str, Any]) -> None:
+    def _merge_configured_router_surface(self, crop_mapping: dict[str, Any]) -> None:
         configured_compatibility = _normalize_crop_part_compatibility(crop_mapping)
         if not configured_compatibility:
             return
@@ -216,9 +216,9 @@ class RouterPipeline:
             result.metadata.setdefault("runtime_warnings", list(self.runtime_warnings))
         return result
 
-    def _load_labels_from_config(self, crop_mapping: Dict[str, Any]) -> None:
+    def _load_labels_from_config(self, crop_mapping: dict[str, Any]) -> None:
         self.crop_labels = list(self.vlm_config.get('crop_labels', list(crop_mapping.keys())))
-        parts_from_mapping: List[str] = []
+        parts_from_mapping: list[str] = []
         for crop_data in crop_mapping.values():
             if isinstance(crop_data, dict):
                 parts_from_mapping.extend(crop_data.get('parts', []))
@@ -244,7 +244,7 @@ class RouterPipeline:
         self.model_source = str(controls["model_source"])
         self.model_ids = dict(controls["model_ids"])
 
-    def set_runtime_profile(self, profile_name: Optional[str], suppress_warning: bool = False) -> bool:
+    def set_runtime_profile(self, profile_name: str | None, suppress_warning: bool = False) -> bool:
         """Apply named runtime profile to VLM config. Returns True if a profile was applied."""
         self.vlm_config, self.active_profile, applied = apply_runtime_profile(
             self._base_vlm_config,
@@ -273,9 +273,9 @@ class RouterPipeline:
         return model
 
     @staticmethod
-    def _coerce_sam3_prompt_sequence(prompt: Any) -> List[str]:
+    def _coerce_sam3_prompt_sequence(prompt: Any) -> list[str]:
         raw_prompts = prompt if isinstance(prompt, (list, tuple)) else [prompt]
-        cleaned: List[str] = []
+        cleaned: list[str] = []
         seen: set[str] = set()
         for item in raw_prompts:
             normalized = str(item).strip()
@@ -289,8 +289,8 @@ class RouterPipeline:
         return cleaned or ['plant']
 
     @staticmethod
-    def _merge_sam3_field(chunks: List[Any]) -> Any:
-        tensors: List[torch.Tensor] = []
+    def _merge_sam3_field(chunks: list[Any]) -> Any:
+        tensors: list[torch.Tensor] = []
         for chunk in chunks:
             if torch.is_tensor(chunk):
                 tensor = chunk
@@ -311,7 +311,7 @@ class RouterPipeline:
         return torch.cat(tensors, dim=0)
 
     @classmethod
-    def _merge_sam3_results(cls, result_chunks: List[Dict[str, Any]]) -> Dict[str, Any]:
+    def _merge_sam3_results(cls, result_chunks: list[dict[str, Any]]) -> dict[str, Any]:
         if not result_chunks:
             return normalize_sam3_results({}, empty_tensor_factory=lambda: torch.tensor([]))
         return {
@@ -352,15 +352,15 @@ class RouterPipeline:
         self,
         roi_image: Image.Image,
         crop_label: str,
-        candidate_parts: List[str],
-        num_prompts: Optional[int] = None,
-    ) -> Dict[str, float]:
+        candidate_parts: list[str],
+        num_prompts: int | None = None,
+    ) -> dict[str, float]:
         """Rescore compatible parts using crop-conditioned terms (e.g., 'strawberry leaf')."""
         if not crop_label or not candidate_parts:
             return {}
 
-        conditioned_terms: List[str] = []
-        term_to_part: Dict[str, str] = {}
+        conditioned_terms: list[str] = []
+        term_to_part: dict[str, str] = {}
         for part_name in candidate_parts:
             normalized_part = str(part_name).strip()
             if not normalized_part:
@@ -380,9 +380,9 @@ class RouterPipeline:
             num_prompts=num_prompts,
         )
 
-        merged: Dict[str, float] = {part: 0.0 for part in candidate_parts}
+        merged: dict[str, float] = {part: 0.0 for part in candidate_parts}
         for term, score in conditioned_scores.items():
-            resolved_part: Optional[str] = term_to_part.get(term)
+            resolved_part: str | None = term_to_part.get(term)
             if resolved_part:
                 merged[resolved_part] = float(score)
         return merged
@@ -390,9 +390,9 @@ class RouterPipeline:
     def _resolve_request_options(
         self,
         *,
-        confidence_threshold: Optional[float] = None,
-        max_detections: Optional[int] = None,
-        options: Optional[RouterRequestOptions] = None,
+        confidence_threshold: float | None = None,
+        max_detections: int | None = None,
+        options: RouterRequestOptions | None = None,
     ) -> RouterRequestOptions:
         return resolve_router_request_options(
             default_confidence_threshold=self.confidence_threshold,
@@ -404,7 +404,7 @@ class RouterPipeline:
 
     def _normalize_router_analysis(
         self,
-        analysis: RouterAnalysisResult | Dict[str, Any],
+        analysis: RouterAnalysisResult | dict[str, Any],
         *,
         request: RouterRequestOptions,
         status: str = "ok",
@@ -421,9 +421,9 @@ class RouterPipeline:
         self,
         image_tensor: Any,
         *,
-        options: Optional[RouterRequestOptions] = None,
-        confidence_threshold: Optional[float] = None,
-        max_detections: Optional[int] = None,
+        options: RouterRequestOptions | None = None,
+        confidence_threshold: float | None = None,
+        max_detections: int | None = None,
     ) -> RouterAnalysisResult:
         """Analyze one image and return the typed router contract."""
         request = self._resolve_request_options(
@@ -467,9 +467,9 @@ class RouterPipeline:
     def analyze_image(
         self,
         image_tensor: Any,
-        confidence_threshold: Optional[float] = None,
-        max_detections: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        confidence_threshold: float | None = None,
+        max_detections: int | None = None,
+    ) -> dict[str, Any]:
         """
         Analyze an image using SAM3 + BioCLIP-2.5.
 
@@ -491,10 +491,10 @@ class RouterPipeline:
         self,
         batch: torch.Tensor,
         *,
-        options: Optional[RouterRequestOptions] = None,
-        confidence_threshold: Optional[float] = None,
-        max_detections: Optional[int] = None,
-    ) -> List[RouterAnalysisResult]:
+        options: RouterRequestOptions | None = None,
+        confidence_threshold: float | None = None,
+        max_detections: int | None = None,
+    ) -> list[RouterAnalysisResult]:
         """Analyze a tensor batch and return typed router results."""
         request = self._resolve_request_options(
             confidence_threshold=confidence_threshold,
@@ -505,12 +505,12 @@ class RouterPipeline:
 
     def analyze_images_result(
         self,
-        images: List[Any],
+        images: list[Any],
         *,
-        options: Optional[RouterRequestOptions] = None,
-        confidence_threshold: Optional[float] = None,
-        max_detections: Optional[int] = None,
-    ) -> List[RouterAnalysisResult]:
+        options: RouterRequestOptions | None = None,
+        confidence_threshold: float | None = None,
+        max_detections: int | None = None,
+    ) -> list[RouterAnalysisResult]:
         """Analyze many image objects and return typed router results."""
         request = self._resolve_request_options(
             confidence_threshold=confidence_threshold,
@@ -527,9 +527,9 @@ class RouterPipeline:
             return [self._normalize_router_analysis(analysis, request=request) for analysis in analyses]
         return [self.analyze_image_result(image, options=request) for image in images]
 
-    def _resolve_analyzer_for_active_pipeline(self) -> Optional[RouterAnalyzer]:
+    def _resolve_analyzer_for_active_pipeline(self) -> RouterAnalyzer | None:
         """Resolve analysis function for active pipeline."""
-        analyzers: Dict[str, RouterAnalyzer] = {
+        analyzers: dict[str, RouterAnalyzer] = {
             'sam3': self._analyze_image_sam3,
         }
         return resolve_router_analyzer(self.actual_pipeline, analyzers)
@@ -537,10 +537,10 @@ class RouterPipeline:
     def _analyze_image_sam3(
         self,
         pil_image: Image.Image,
-        image_size: Tuple[int, int, int],
-        confidence_threshold: Optional[float] = None,
-        max_detections: Optional[int] = None,
-    ) -> Dict[str, Any]:
+        image_size: tuple[int, int, int],
+        confidence_threshold: float | None = None,
+        max_detections: int | None = None,
+    ) -> dict[str, Any]:
         """Analyze using SAM3 + BioCLIP-2.5 pipeline."""
         context = sam3_runtime.build_request_context(
             self,
@@ -553,7 +553,7 @@ class RouterPipeline:
         )
         return sam3_runtime.analyze_sam3_image(self, context)
 
-    def _run_sam3_single_prompt(self, image: Image.Image, prompt: str, threshold: float = 0.7) -> Dict[str, Any]:
+    def _run_sam3_single_prompt(self, image: Image.Image, prompt: str, threshold: float = 0.7) -> dict[str, Any]:
         """Run SAM3 instance segmentation for one text prompt."""
         try:
             processor = self.sam_processor
@@ -579,11 +579,11 @@ class RouterPipeline:
             logger.exception("SAM3 inference failed")
             return sam3_error_result(e)
 
-    def _run_sam3(self, image: Image.Image, prompt: Any, threshold: float = 0.7) -> Dict[str, Any]:
+    def _run_sam3(self, image: Image.Image, prompt: Any, threshold: float = 0.7) -> dict[str, Any]:
         """Run SAM3 instance segmentation with one or more text prompts."""
         prompt_sequence = self._coerce_sam3_prompt_sequence(prompt)
-        results_by_prompt: List[Dict[str, Any]] = []
-        errors: List[str] = []
+        results_by_prompt: list[dict[str, Any]] = []
+        errors: list[str] = []
         for text_prompt in prompt_sequence:
             result = self._run_sam3_single_prompt(image, text_prompt, threshold=threshold)
             if result.get('error'):
@@ -598,10 +598,10 @@ class RouterPipeline:
 
     def _run_sam3_batch_single_prompt(
         self,
-        images: List[Image.Image],
+        images: list[Image.Image],
         prompt: str,
         threshold: float = 0.7,
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Run SAM3 instance segmentation on many images for one text prompt."""
         processor = self.sam_processor
         model = self.sam_model
@@ -634,14 +634,14 @@ class RouterPipeline:
             for result in raw_results
         ]
 
-    def _run_sam3_batch(self, images: List[Image.Image], prompt: Any, threshold: float = 0.7) -> List[Dict[str, Any]]:
+    def _run_sam3_batch(self, images: list[Image.Image], prompt: Any, threshold: float = 0.7) -> list[dict[str, Any]]:
         """Run SAM3 instance segmentation on many images with one or more text prompts."""
         prompt_sequence = self._coerce_sam3_prompt_sequence(prompt)
         if not images:
             return []
 
-        merged_by_image: List[List[Dict[str, Any]]] = [[] for _ in images]
-        errors: List[str] = []
+        merged_by_image: list[list[dict[str, Any]]] = [[] for _ in images]
+        errors: list[str] = []
         for text_prompt in prompt_sequence:
             try:
                 prompt_results = self._run_sam3_batch_single_prompt(images, text_prompt, threshold=threshold)

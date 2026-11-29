@@ -10,8 +10,9 @@ import subprocess
 import sys
 import tempfile
 import time
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Callable, List, Optional, Sequence
+from typing import Any
 from urllib.parse import urlsplit
 
 from aads.colab.git_utils import (
@@ -41,7 +42,7 @@ def is_repo_root(path: Path) -> bool:
     return (path / "aads").is_dir() and (path / "config").is_dir() and (path / "scripts").is_dir()
 
 
-def maybe_clone_repo() -> Optional[Path]:
+def maybe_clone_repo() -> Path | None:
     if os.environ.get("AADS_DISABLE_AUTO_CLONE") == "1":
         return None
 
@@ -143,7 +144,7 @@ def _requirement_name(requirement_line: str) -> str:
     return "" if match is None else str(match.group(1)).lower()
 
 
-def _flatten_colab_safe_requirements(req_path: Path, _seen: Optional[set[Path]] = None) -> list[str]:
+def _flatten_colab_safe_requirements(req_path: Path, _seen: set[Path] | None = None) -> list[str]:
     resolved_path = Path(req_path).expanduser().resolve()
     seen = set() if _seen is None else _seen
     if resolved_path in seen:
@@ -167,7 +168,7 @@ def _flatten_colab_safe_requirements(req_path: Path, _seen: Optional[set[Path]] 
     return filtered
 
 
-def find_repo_root() -> Optional[Path]:
+def find_repo_root() -> Path | None:
     """Find an existing checkout via AADS_REPO_ROOT/REPO_ROOT, the working directory or the Colab clone target."""
     for raw in (os.environ.get("AADS_REPO_ROOT"), os.environ.get("REPO_ROOT")):
         if raw and is_repo_root(Path(raw).expanduser().resolve()):
@@ -236,7 +237,7 @@ def export_current_colab_notebook(
     *,
     attempts: int = 3,
     retry_delay_sec: float = 1.0,
-) -> Optional[Path]:
+) -> Path | None:
     """Write the current Colab notebook JSON, including cell outputs, to disk."""
     if not running_in_colab():
         return None
@@ -273,7 +274,7 @@ def export_current_colab_notebook(
     return destination
 
 
-def resolve_github_token() -> Optional[str]:
+def resolve_github_token() -> str | None:
     """Resolve a GitHub token from env vars first, then Colab secrets."""
     for env_name in GITHUB_TOKEN_NAMES:
         token = str(os.environ.get(env_name, "")).strip()
@@ -293,7 +294,7 @@ def resolve_github_token() -> Optional[str]:
     return None
 
 
-def resolve_github_read_token() -> Optional[str]:
+def resolve_github_read_token() -> str | None:
     """Resolve the private-repository read credential without falling back to a publisher token."""
     for env_name in GITHUB_READ_TOKEN_NAMES:
         token = str(os.environ.get(env_name, "")).strip()
@@ -315,12 +316,12 @@ def push_repo_run_to_github(
     repo_root: str | Path,
     run_id: str,
     *,
-    run_relative_dir: Optional[str | Path] = None,
+    run_relative_dir: str | Path | None = None,
     remote_name: str = "origin",
-    branch: Optional[str] = None,
-    commit_message: Optional[str] = None,
-    token: Optional[str] = None,
-    print_fn: Optional[Callable[[str], None]] = None,
+    branch: str | None = None,
+    commit_message: str | None = None,
+    token: str | None = None,
+    print_fn: Callable[[str], None] | None = None,
 ) -> dict[str, object]:
     """Commit and push one mirrored run tree, excluding checkpoint blobs and oversized files."""
     emit = print if print_fn is None else print_fn
@@ -423,10 +424,10 @@ def push_repo_paths_to_github(
     relative_paths: Sequence[str | Path],
     *,
     remote_name: str = "origin",
-    branch: Optional[str] = None,
-    commit_message: Optional[str] = None,
-    token: Optional[str] = None,
-    print_fn: Optional[Callable[[str], None]] = None,
+    branch: str | None = None,
+    commit_message: str | None = None,
+    token: str | None = None,
+    print_fn: Callable[[str], None] | None = None,
 ) -> dict[str, object]:
     """Force-add selected repo-relative paths, commit them, and push to GitHub."""
     emit = print if print_fn is None else print_fn
@@ -434,7 +435,7 @@ def push_repo_paths_to_github(
     if not is_repo_root(repo):
         raise FileNotFoundError(f"Repository root not found: {repo}")
 
-    normalized_paths: List[str] = []
+    normalized_paths: list[str] = []
     for raw_path in relative_paths:
         raw_text = str(raw_path).strip().replace("\\", "/")
         if raw_text.startswith("/") or ":" in raw_text.split("/", 1)[0]:
@@ -496,7 +497,7 @@ def push_repo_paths_to_github(
     }
 
 
-def resolve_hf_token() -> Optional[str]:
+def resolve_hf_token() -> str | None:
     """Resolve a Hugging Face token from env vars first, then Colab secrets."""
     for env_name in HF_TOKEN_NAMES:
         token = str(os.environ.get(env_name, "")).strip()
@@ -535,7 +536,7 @@ def probe_repo_update_status(
     repo_root: str | Path,
     *,
     remote_name: str = "origin",
-    branch: Optional[str] = None,
+    branch: str | None = None,
 ) -> dict[str, Any]:
     repo = Path(repo_root).expanduser().resolve()
     if not is_repo_root(repo):
@@ -575,9 +576,9 @@ def probe_repo_update_status(
 
 def probe_github_repo_access(
     *,
-    repo_url: Optional[str] = None,
-    repo_root: Optional[str | Path] = None,
-    token: Optional[str] = None,
+    repo_url: str | None = None,
+    repo_root: str | Path | None = None,
+    token: str | None = None,
 ) -> dict[str, Any]:
     resolved_repo_url = str(repo_url or "").strip()
     if not resolved_repo_url and repo_root is not None:
@@ -631,7 +632,7 @@ def probe_github_repo_access(
 def probe_hf_model_access(
     model_ids: Sequence[str],
     *,
-    token: Optional[str] = None,
+    token: str | None = None,
 ) -> dict[str, Any]:
     resolved_model_ids = [str(model_id).strip() for model_id in list(model_ids or []) if str(model_id).strip()]
     if not resolved_model_ids:
@@ -698,8 +699,8 @@ def probe_hf_model_access(
 
 def collect_notebook_access_report(
     *,
-    repo_root: Optional[str | Path] = None,
-    repo_url: Optional[str] = None,
+    repo_root: str | Path | None = None,
+    repo_url: str | None = None,
     hf_model_ids: Sequence[str] | None = None,
 ) -> dict[str, Any]:
     resolved_repo_root = Path(repo_root).expanduser().resolve() if repo_root is not None else None
@@ -720,7 +721,7 @@ def collect_notebook_access_report(
 def print_notebook_access_report(
     report: dict[str, Any],
     *,
-    print_fn: Optional[Callable[[str], None]] = None,
+    print_fn: Callable[[str], None] | None = None,
 ) -> None:
     emit = print if print_fn is None else print_fn
     github = dict(report.get("github", {}))
@@ -759,7 +760,7 @@ def print_notebook_access_report(
         emit("[CHECK] Hugging Face model access could not be verified.")
 
 
-def login_and_check_hf_token(*, print_fn: Optional[Callable[[str], None]] = None) -> bool:
+def login_and_check_hf_token(*, print_fn: Callable[[str], None] | None = None) -> bool:
     """Authenticate once and validate the token with a lightweight identity lookup."""
     emit = print if print_fn is None else print_fn
     token = resolve_hf_token()

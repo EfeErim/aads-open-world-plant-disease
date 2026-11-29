@@ -7,9 +7,9 @@ import argparse
 import csv
 import re
 from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence
 
 from aads.data.dataset_layout import IMAGE_EXTENSIONS
 from aads.data.grouped_runtime_dataset_preparation import (
@@ -108,19 +108,19 @@ class DuplicateCleanupAction:
     delete_reason: str
 
 
-def _load_rows_from_source(source_path: Path, *, suffix: str) -> List[Dict[str, str]]:
+def _load_rows_from_source(source_path: Path, *, suffix: str) -> list[dict[str, str]]:
     return read_csv_rows_from_source(Path(source_path), zip_member_suffix=suffix, encoding="utf-8")
 
 
-def _load_exact_duplicate_rows(source_path: Path) -> List[Dict[str, str]]:
+def _load_exact_duplicate_rows(source_path: Path) -> list[dict[str, str]]:
     return _load_rows_from_source(source_path, suffix="exact_duplicates.csv")
 
 
-def _load_review_rows(source_path: Path) -> List[Dict[str, str]]:
+def _load_review_rows(source_path: Path) -> list[dict[str, str]]:
     return _load_rows_from_source(source_path, suffix="same_class_review_candidates.csv")
 
 
-def _load_manifest_rows(source_path: Path) -> List[Dict[str, str]]:
+def _load_manifest_rows(source_path: Path) -> list[dict[str, str]]:
     return _load_rows_from_source(source_path, suffix="dataset_manifest.csv")
 
 
@@ -148,9 +148,9 @@ def _find_variant_relpaths(
     dataset_root: Path,
     relative_path: str,
     *,
-    directory_cache: Dict[Path, List[tuple[str, str]]] | None = None,
-    pattern_cache: Dict[str, re.Pattern[str]] | None = None,
-) -> List[str]:
+    directory_cache: dict[Path, list[tuple[str, str]]] | None = None,
+    pattern_cache: dict[str, re.Pattern[str]] | None = None,
+) -> list[str]:
     relative = Path(relative_path)
     parent_dir = (dataset_root / relative.parent)
     if not parent_dir.is_dir():
@@ -172,7 +172,7 @@ def _find_variant_relpaths(
             candidates.append((candidate.stem, candidate.relative_to(dataset_root).as_posix()))
         if directory_cache is not None:
             directory_cache[parent_dir] = candidates
-    matches: List[str] = []
+    matches: list[str] = []
     for candidate_stem, candidate_relpath in candidates:
         if pattern.match(candidate_stem):
             matches.append(candidate_relpath)
@@ -187,13 +187,13 @@ def _build_cluster_actions(
     duplicate_group_index: int,
     delete_reason_exact: str,
     delete_reason_variant: str,
-    directory_cache: Dict[Path, List[tuple[str, str]]],
-    pattern_cache: Dict[str, re.Pattern[str]],
+    directory_cache: dict[Path, list[tuple[str, str]]],
+    pattern_cache: dict[str, re.Pattern[str]],
     reason_suffix: str | None = None,
-) -> List[DuplicateCleanupAction]:
+) -> list[DuplicateCleanupAction]:
     kept = [kept_path]
     selected = {path for path in relative_paths if path != kept_path}
-    actions: List[DuplicateCleanupAction] = []
+    actions: list[DuplicateCleanupAction] = []
     for candidate_path in sorted(relative_paths):
         matches = _find_variant_relpaths(
             Path(dataset_root),
@@ -226,8 +226,8 @@ def _build_cluster_actions(
     return actions
 
 
-def _dedupe_actions(actions: Iterable[DuplicateCleanupAction]) -> List[DuplicateCleanupAction]:
-    deduped: Dict[str, DuplicateCleanupAction] = {}
+def _dedupe_actions(actions: Iterable[DuplicateCleanupAction]) -> list[DuplicateCleanupAction]:
+    deduped: dict[str, DuplicateCleanupAction] = {}
     for action in actions:
         deduped.setdefault(action.deleted_relative_path, action)
     return sorted(deduped.values(), key=lambda item: (item.duplicate_group_index, item.deleted_relative_path))
@@ -245,7 +245,7 @@ def _relative_path_preference_key(relative_path: str) -> tuple[int, int, int, st
 def _choose_canonical_relative_path(
     relative_paths: Sequence[str],
     *,
-    record_lookup: Optional[Dict[str, ImageRecord]] = None,
+    record_lookup: dict[str, ImageRecord] | None = None,
 ) -> str:
     candidates = sorted({str(item).strip() for item in relative_paths if str(item).strip()})
     if not candidates:
@@ -263,13 +263,13 @@ def build_cleanup_plan(
     exact_duplicates_source: Path,
     dataset_manifest_source: Path | None = None,
     seed: int = DEFAULT_SEED,
-) -> List[DuplicateCleanupAction]:
+) -> list[DuplicateCleanupAction]:
     _ = seed
     rows = _load_exact_duplicate_rows(Path(exact_duplicates_source))
-    actions: List[DuplicateCleanupAction] = []
-    directory_cache: Dict[Path, List[tuple[str, str]]] = {}
-    pattern_cache: Dict[str, re.Pattern[str]] = {}
-    record_lookup: Dict[str, ImageRecord] = {}
+    actions: list[DuplicateCleanupAction] = []
+    directory_cache: dict[Path, list[tuple[str, str]]] = {}
+    pattern_cache: dict[str, re.Pattern[str]] = {}
+    record_lookup: dict[str, ImageRecord] = {}
     if dataset_manifest_source is not None:
         record_lookup = {
             row["relative_path"]: _record_from_manifest_row(row)
@@ -300,7 +300,7 @@ def build_cleanup_plan(
     return _dedupe_actions(actions)
 
 
-def _record_from_manifest_row(row: Dict[str, str]) -> ImageRecord:
+def _record_from_manifest_row(row: dict[str, str]) -> ImageRecord:
     synthetic_raw = str(row.get("synthetic_hint", "")).strip().lower()
     eval_quality_raw = str(row.get("eval_quality_risk", "")).strip().lower()
     record = ImageRecord(
@@ -329,7 +329,7 @@ def _record_from_manifest_row(row: Dict[str, str]) -> ImageRecord:
     return record
 
 
-def _review_pair_from_row(row: Dict[str, str]) -> ReviewPair:
+def _review_pair_from_row(row: dict[str, str]) -> ReviewPair:
     adjacency_raw = str(row.get("adjacency_distance", "")).strip()
     return ReviewPair(
         pair_type=str(row.get("pair_type", "same_class_review")),
@@ -358,12 +358,12 @@ def build_review_cleanup_plan(
     dataset_manifest_source: Path,
     seed: int = DEFAULT_SEED,
     starting_group_index: int = 0,
-) -> List[DuplicateCleanupAction]:
+) -> list[DuplicateCleanupAction]:
     _ = seed
     review_rows = _load_review_rows(Path(review_source))
     manifest_rows = _load_manifest_rows(Path(dataset_manifest_source))
-    directory_cache: Dict[Path, List[tuple[str, str]]] = {}
-    pattern_cache: Dict[str, re.Pattern[str]] = {}
+    directory_cache: dict[Path, list[tuple[str, str]]] = {}
+    pattern_cache: dict[str, re.Pattern[str]] = {}
     record_lookup = {
         row["relative_path"]: _record_from_manifest_row(row)
         for row in manifest_rows
@@ -377,15 +377,15 @@ def build_review_cleanup_plan(
     for pair in review_pairs:
         cluster_uf.union(f"{pair.class_a}::{pair.path_a}", f"{pair.class_b}::{pair.path_b}")
 
-    pairs_by_root: Dict[str, List[ReviewPair]] = defaultdict(list)
-    paths_by_root: Dict[str, set[str]] = defaultdict(set)
+    pairs_by_root: dict[str, list[ReviewPair]] = defaultdict(list)
+    paths_by_root: dict[str, set[str]] = defaultdict(set)
     for pair in review_pairs:
         root = cluster_uf.find(f"{pair.class_a}::{pair.path_a}")
         pairs_by_root[root].append(pair)
         paths_by_root[root].add(pair.path_a)
         paths_by_root[root].add(pair.path_b)
 
-    actions: List[DuplicateCleanupAction] = []
+    actions: list[DuplicateCleanupAction] = []
     group_index = int(starting_group_index)
     for root in sorted(pairs_by_root.keys()):
         pairs = pairs_by_root[root]
@@ -421,7 +421,7 @@ def build_combined_cleanup_plan(
     review_source: Path | None,
     dataset_manifest_source: Path | None,
     seed: int = DEFAULT_SEED,
-) -> List[DuplicateCleanupAction]:
+) -> list[DuplicateCleanupAction]:
     exact_actions = build_cleanup_plan(
         dataset_root=dataset_root,
         exact_duplicates_source=exact_duplicates_source,
@@ -437,7 +437,7 @@ def build_combined_cleanup_plan(
         seed=seed,
         starting_group_index=max((action.duplicate_group_index for action in exact_actions), default=0),
     )
-    combined: Dict[str, DuplicateCleanupAction] = {}
+    combined: dict[str, DuplicateCleanupAction] = {}
     for action in [*exact_actions, *review_actions]:
         combined.setdefault(action.deleted_relative_path, action)
     return _dedupe_actions(combined.values())

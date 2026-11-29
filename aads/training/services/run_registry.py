@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Tuple
+from typing import Any
 
 from aads.shared.coercion import utc_now_iso
 from aads.shared.json_utils import read_json, write_json
@@ -17,14 +18,14 @@ from aads.training.services.traceability import (
     load_authoritative_artifacts_from_root,
 )
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 
 REGISTRY_SCHEMA = "v1_training_run_registry"
 TRIAL_SCHEMA = "v1_training_registry_trial"
 AUTOMATIC_WINS_FILENAME = "automatic_wins.md"
 
 
-def discover_artifact_roots(runs_root: str | Path) -> List[Path]:
+def discover_artifact_roots(runs_root: str | Path) -> list[Path]:
     root = Path(runs_root)
     candidates: set[Path] = set()
     if not root.exists():
@@ -156,7 +157,7 @@ def _build_trial_record(
     return record
 
 
-def _trial_group_key(trial: JsonDict, run_dir: Path) -> Tuple[str, str]:
+def _trial_group_key(trial: JsonDict, run_dir: Path) -> tuple[str, str]:
     run_id = str(trial.get("run_id", "") or "")
     return (str(run_dir.name), run_id or str(trial.get("registry_source", {}).get("artifact_root", "")))
 
@@ -173,9 +174,9 @@ def _choose_preferred_trial(left: JsonDict, right: JsonDict) -> JsonDict:
     return left
 
 
-def collect_trial_records(runs_root: str | Path) -> List[JsonDict]:
+def collect_trial_records(runs_root: str | Path) -> list[JsonDict]:
     root = Path(runs_root)
-    selected: Dict[Tuple[str, str], JsonDict] = {}
+    selected: dict[tuple[str, str], JsonDict] = {}
     for artifact_root in discover_artifact_roots(root):
         run_dir = _find_run_dir(artifact_root, root)
         manifest, optimization, quality = _load_traceability_record(artifact_root)
@@ -204,8 +205,8 @@ def collect_trial_records(runs_root: str | Path) -> List[JsonDict]:
 
 
 def build_pareto_inputs(trials: Iterable[JsonDict]) -> JsonDict:
-    grouped: Dict[str, List[JsonDict]] = defaultdict(list)
-    incomplete: List[JsonDict] = []
+    grouped: dict[str, list[JsonDict]] = defaultdict(list)
+    incomplete: list[JsonDict] = []
     for trial in trials:
         cohort_key = str(trial.get("comparability", {}).get("cohort_key", "") or "")
         if cohort_key:
@@ -272,8 +273,8 @@ def _format_parameter_value(value: Any) -> str:
         return str(value or "n/a")
 
 
-def _winner_parameter_highlights(parameters: Dict[str, Any]) -> List[Tuple[str, str]]:
-    highlights: List[Tuple[str, str]] = []
+def _winner_parameter_highlights(parameters: dict[str, Any]) -> list[tuple[str, str]]:
+    highlights: list[tuple[str, str]] = []
 
     label_smoothing = parameters.get("training.optimization.label_smoothing")
     if label_smoothing not in (None, ""):
@@ -369,7 +370,7 @@ def _render_automatic_wins_markdown(
     pareto_frontiers: JsonDict,
 ) -> str:
     generated_at = str(latest_registry.get("generated_at", "") or "")
-    lines: List[str] = [
+    lines: list[str] = [
         "# Automatic Wins",
         "",
         "Generated automatically from the local run registry. A cohort `win` means a Pareto-frontier run inside one comparable cohort.",
@@ -472,8 +473,8 @@ def _render_automatic_wins_markdown(
     return "\n".join(lines)
 
 
-def _build_lineage_report(trials: List[JsonDict]) -> JsonDict:
-    adapters: List[JsonDict] = []
+def _build_lineage_report(trials: list[JsonDict]) -> JsonDict:
+    adapters: list[JsonDict] = []
     for trial in trials:
         registry_source = dict(trial.get("registry_source", {})) if isinstance(trial.get("registry_source"), dict) else {}
         manifest = dict(trial.get("experiment_manifest", {})) if isinstance(trial.get("experiment_manifest"), dict) else {}

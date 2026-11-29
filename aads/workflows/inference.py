@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any
 
 from aads.pipeline.router_adapter_runtime import RouterAdapterRuntime
 from aads.shared.contracts import InferenceResult
@@ -15,11 +16,11 @@ class InferenceWorkflow:
     def __init__(
         self,
         *,
-        config: Optional[Dict[str, Any]] = None,
-        environment: Optional[str] = None,
+        config: dict[str, Any] | None = None,
+        environment: str | None = None,
         device: str = "cuda",
-        adapter_root: Optional[str | Path] = None,
-        status_callback: Optional[Callable[[str], None]] = None,
+        adapter_root: str | Path | None = None,
+        status_callback: Callable[[str], None] | None = None,
     ) -> None:
         self.runtime = RouterAdapterRuntime(
             config=config,
@@ -33,8 +34,8 @@ class InferenceWorkflow:
         self,
         image: Any,
         *,
-        crop_hint: Optional[str] = None,
-        part_hint: Optional[str] = None,
+        crop_hint: str | None = None,
+        part_hint: str | None = None,
         return_ood: bool = True,
         trust_crop_hint: bool = False,
     ) -> InferenceResult:
@@ -50,11 +51,11 @@ class InferenceWorkflow:
         self,
         image: Any,
         *,
-        crop_hint: Optional[str] = None,
-        part_hint: Optional[str] = None,
+        crop_hint: str | None = None,
+        part_hint: str | None = None,
         return_ood: bool = True,
         trust_crop_hint: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return self.predict_result(
             image,
             crop_hint=crop_hint,

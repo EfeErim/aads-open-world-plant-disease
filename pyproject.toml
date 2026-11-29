@@ -41,7 +41,7 @@ line-length = 120
 exclude = [".runtime_tmp", ".venv", "colab_notebooks"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "BLE", "S110", "S112", "TID251", "RUF100"]
+select = ["E", "F", "I", "BLE", "S110", "S112", "TID251", "RUF100", "UP006", "UP007", "UP035", "UP045"]
 ignore = ["E501"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]

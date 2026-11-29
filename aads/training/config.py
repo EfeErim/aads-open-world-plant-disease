@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, List
+from typing import Any
 
 from aads.training.services.config_surface import (
     DEFAULT_BACKBONE_MODEL_NAME,
@@ -30,7 +30,7 @@ _CONFIG_EXTRA_EXCLUDED_KEYS = {
 }
 
 
-def _collect_extra_training_fields(normalized: Dict[str, Any]) -> Dict[str, Any]:
+def _collect_extra_training_fields(normalized: dict[str, Any]) -> dict[str, Any]:
     return {
         key: value
         for key, value in normalized.items()
@@ -44,7 +44,7 @@ class ContinualSDLoRAConfig:
 
     backbone_model_name: str = DEFAULT_BACKBONE_MODEL_NAME
     target_modules_strategy: str = "all_linear_transformer"
-    fusion_layers: List[int] = field(default_factory=lambda: [2, 5, 8, 11])
+    fusion_layers: list[int] = field(default_factory=lambda: [2, 5, 8, 11])
     fusion_output_dim: int = 768
     fusion_dropout: float = 0.1
     fusion_gating: str = "softmax"
@@ -127,7 +127,7 @@ class ContinualSDLoRAConfig:
     classifier_rebalance_sampler: str = "weighted"
     classifier_rebalance_objective: str = "logit_adjusted_cross_entropy"
     classifier_rebalance_logit_adjustment_tau: float = 1.0
-    extra: Dict[str, Any] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> None:
         if self.target_modules_strategy != "all_linear_transformer":
@@ -230,7 +230,7 @@ class ContinualSDLoRAConfig:
         if not (0.0 < self.sure_confidence_percentile <= 100.0):
             raise ValueError("sure_confidence_percentile must be in (0, 100].")
 
-    def as_contract_dict(self) -> Dict[str, Any]:
+    def as_contract_dict(self) -> dict[str, Any]:
         """Return normalized config payload used in metadata persistence."""
         payload = {
             "backbone": {"model_name": self.backbone_model_name},
@@ -333,7 +333,7 @@ class ContinualSDLoRAConfig:
         return payload
 
     @classmethod
-    def from_training_config(cls, training_continual: Dict[str, Any]) -> "ContinualSDLoRAConfig":
+    def from_training_config(cls, training_continual: dict[str, Any]) -> ContinualSDLoRAConfig:
         """Build from the `training.continual` block.
 
         `normalize_continual_training_config` fills every default and coerces every type, so the

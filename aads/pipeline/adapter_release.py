@@ -6,8 +6,9 @@ import os
 import re
 import shutil
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from aads.shared.github_releases import (
     COMMIT_SHA_PATTERN,

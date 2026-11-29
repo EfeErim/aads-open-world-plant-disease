@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import csv
 import zipfile
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any
 
 
-def read_csv_rows(path: Path, *, encoding: str = "utf-8-sig") -> List[Dict[str, str]]:
+def read_csv_rows(path: Path, *, encoding: str = "utf-8-sig") -> list[dict[str, str]]:
     p = Path(path)
     if not p.is_file() or p.stat().st_size <= 0:
         return []
@@ -17,16 +18,16 @@ def read_csv_rows(path: Path, *, encoding: str = "utf-8-sig") -> List[Dict[str, 
 def read_csv_rows_from_source(
     source_path: Path,
     *,
-    zip_member_suffix: Optional[str] = None,
+    zip_member_suffix: str | None = None,
     encoding: str = "utf-8-sig",
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     source_path = Path(source_path)
     if source_path.suffix.lower() == ".zip":
         return _read_csv_from_zip(source_path, zip_member_suffix, encoding)
     return read_csv_rows(source_path, encoding=encoding)
 
 
-def _read_csv_from_zip(source_path: Path, zip_member_suffix: str | None, encoding: str) -> List[Dict[str, str]]:
+def _read_csv_from_zip(source_path: Path, zip_member_suffix: str | None, encoding: str) -> list[dict[str, str]]:
     if not zip_member_suffix:
         raise ValueError("zip_member_suffix is required when reading rows from a zip archive")
     with zipfile.ZipFile(source_path) as archive:
@@ -45,11 +46,11 @@ def read_csv_preview(
     max_rows: int,
     fields: Sequence[str],
     encoding: str = "utf-8-sig",
-) -> tuple[int, List[Dict[str, Any]]]:
+) -> tuple[int, list[dict[str, Any]]]:
     path = Path(path)
     if not path.is_file() or path.stat().st_size <= 0:
         return 0, []
-    preview: List[Dict[str, Any]] = []
+    preview: list[dict[str, Any]] = []
     row_count = 0
     with path.open("r", encoding=encoding, newline="") as handle:
         reader = csv.DictReader(handle)
@@ -63,7 +64,7 @@ def read_csv_preview(
     return row_count, preview
 
 
-def _select_nonempty_fields(row: Dict[str, str], fields: Sequence[str]) -> Dict[str, str]:
+def _select_nonempty_fields(row: dict[str, str], fields: Sequence[str]) -> dict[str, str]:
     """Return a dict of field->value for fields where the value is non-empty after strip()."""
     return {
         field: row.get(field, "")
@@ -94,7 +95,7 @@ def write_csv(path: Path, headers: Sequence[str], rows: Sequence[Sequence[Any]],
     return path
 
 
-def write_csv_rows(path: Path, rows: Sequence[Dict[str, Any]], *, encoding: str = "utf-8") -> Path:
+def write_csv_rows(path: Path, rows: Sequence[dict[str, Any]], *, encoding: str = "utf-8") -> Path:
     """Write dict rows to a CSV file with auto-discovered headers.
 
     Derives headers from all keys across all rows, sorts them, and writes with DictWriter.
@@ -122,7 +123,7 @@ def write_csv_rows(path: Path, rows: Sequence[Dict[str, Any]], *, encoding: str 
 
 
 def write_csv_rows_with_order(
-    path: Path, rows: Sequence[Dict[str, Any]], *, preferred_headers: Sequence[str], encoding: str = "utf-8"
+    path: Path, rows: Sequence[dict[str, Any]], *, preferred_headers: Sequence[str], encoding: str = "utf-8"
 ) -> Path:
     """Write dict rows preserving preferred column order with fallback to sorted extras.
 

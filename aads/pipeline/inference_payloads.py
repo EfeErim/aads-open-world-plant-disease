@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Optional
+from typing import Any
 
 from aads.shared.contracts import (
     InferenceResult,
@@ -13,7 +13,7 @@ from aads.shared.contracts import (
 )
 
 
-def normalize_ood_analysis(payload: Any) -> Optional[OODAnalysis]:
+def normalize_ood_analysis(payload: Any) -> OODAnalysis | None:
     if isinstance(payload, OODAnalysis):
         return payload
     if not isinstance(payload, dict) or not payload:
@@ -66,7 +66,7 @@ def build_unknown_crop_result(
     part_name: str | None,
     router_confidence: float,
     include_ood: bool,
-    router_analysis: RouterAnalysisResult | Dict[str, Any] | None = None,
+    router_analysis: RouterAnalysisResult | dict[str, Any] | None = None,
 ) -> InferenceResult:
     normalized_router = normalize_router_analysis(router_analysis)
     return InferenceResult(
@@ -128,7 +128,7 @@ def build_router_uncertain_result(
     router_confidence: float,
     message: str,
     include_ood: bool,
-    router_analysis: RouterAnalysisResult | Dict[str, Any] | None = None,
+    router_analysis: RouterAnalysisResult | dict[str, Any] | None = None,
 ) -> InferenceResult:
     normalized_router = normalize_router_analysis(router_analysis)
     if not normalized_router.message:
@@ -167,7 +167,7 @@ def build_adapter_unavailable_result(
     router_confidence: float,
     message: str,
     include_ood: bool,
-    router_analysis: RouterAnalysisResult | Dict[str, Any] | None = None,
+    router_analysis: RouterAnalysisResult | dict[str, Any] | None = None,
 ) -> InferenceResult:
     normalized_router = normalize_router_analysis(router_analysis)
     return InferenceResult(
@@ -193,7 +193,7 @@ def build_non_plant_rejected_result(
     router_confidence: float,
     input_guard: InputGuardAnalysis,
     include_ood: bool,
-    router_analysis: RouterAnalysisResult | Dict[str, Any] | None = None,
+    router_analysis: RouterAnalysisResult | dict[str, Any] | None = None,
 ) -> InferenceResult:
     normalized_router = normalize_router_analysis(router_analysis)
     reason = str(input_guard.reason or "Input guard rejected the image as non-plant.")
@@ -218,9 +218,9 @@ def build_success_result(
     crop_name: str,
     part_name: str | None,
     router_confidence: float,
-    result: Dict[str, Any],
+    result: dict[str, Any],
     include_ood: bool,
-    router_analysis: RouterAnalysisResult | Dict[str, Any] | None = None,
+    router_analysis: RouterAnalysisResult | dict[str, Any] | None = None,
     expected_ood_calibration_version: int | None = None,
 ) -> InferenceResult:
     disease = result.get("disease", {}) if isinstance(result, dict) else {}

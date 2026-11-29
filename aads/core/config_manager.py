@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import copy
 import logging
+from collections.abc import Mapping
 from pathlib import Path
 from threading import RLock
-from typing import Any, Dict, Mapping, Optional
+from typing import Any
 
 from aads.shared.json_utils import deep_merge, read_json_dict
 from aads.training.services.config_surface import (
@@ -26,7 +27,7 @@ def is_versioned_config_surface_payload(payload: Mapping[str, Any] | None) -> bo
     return bool(_CONFIG_SURFACE_KEYS & set(payload.keys()))
 
 
-def _read_config_schema_version(payload: Dict[str, Any]) -> int:
+def _read_config_schema_version(payload: dict[str, Any]) -> int:
     raw = payload.get(CONFIG_SCHEMA_VERSION_KEY, 0)
     try:
         version = int(raw)
@@ -37,7 +38,7 @@ def _read_config_schema_version(payload: Dict[str, Any]) -> int:
     return version
 
 
-def _raise_if_unsupported_config_keys_present(payload: Dict[str, Any]) -> None:
+def _raise_if_unsupported_config_keys_present(payload: dict[str, Any]) -> None:
     unsupported_root_keys = sorted(_UNSUPPORTED_TOP_LEVEL_KEYS & set(payload.keys()))
     if unsupported_root_keys:
         raise ValueError(
@@ -57,7 +58,7 @@ def _raise_if_unsupported_config_keys_present(payload: Dict[str, Any]) -> None:
             )
 
 
-def validate_config_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
+def validate_config_payload(payload: dict[str, Any]) -> dict[str, Any]:
     validated = dict(payload or {})
     version = _read_config_schema_version(validated)
     if version > CURRENT_CONFIG_SCHEMA_VERSION:
@@ -83,7 +84,7 @@ def validate_config_payload(payload: Dict[str, Any]) -> Dict[str, Any]:
 logger = logging.getLogger(__name__)
 
 
-def _read_json(path: Path) -> Dict[str, Any]:
+def _read_json(path: Path) -> dict[str, Any]:
     return read_json_dict(path)
 
 
@@ -95,13 +96,13 @@ DEFAULT_CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 class ConfigurationManager:
     """Load `config/base.json` and optionally merge `config/<environment>.json`."""
 
-    def __init__(self, config_dir: str | Path | None = None, environment: Optional[str] = None) -> None:
+    def __init__(self, config_dir: str | Path | None = None, environment: str | None = None) -> None:
         self.config_dir = DEFAULT_CONFIG_DIR if config_dir is None else Path(config_dir)
         self._environment = environment
-        self._base_config: Optional[Dict[str, Any]] = None
-        self._merged_config: Optional[Dict[str, Any]] = None
+        self._base_config: dict[str, Any] | None = None
+        self._merged_config: dict[str, Any] | None = None
 
-    def load_base_config(self) -> Dict[str, Any]:
+    def load_base_config(self) -> dict[str, Any]:
         if self._base_config is not None:
             return copy.deepcopy(self._base_config)
         base_path = self.config_dir / "base.json"
@@ -122,7 +123,7 @@ class ConfigurationManager:
                 names.append(candidate.stem)
         return names
 
-    def get_environment_config(self, env: str) -> Dict[str, Any]:
+    def get_environment_config(self, env: str) -> dict[str, Any]:
         if not env:
             return {}
         env_path = self.config_dir / f"{env}.json"
@@ -135,7 +136,7 @@ class ConfigurationManager:
             )
         return validate_config_payload(_read_json(env_path))
 
-    def load_all_configs(self) -> Dict[str, Any]:
+    def load_all_configs(self) -> dict[str, Any]:
         if self._merged_config is not None:
             return copy.deepcopy(self._merged_config)
         merged = self.load_base_config()
@@ -146,7 +147,7 @@ class ConfigurationManager:
         self._merged_config = merged
         return copy.deepcopy(merged)
 
-    def _normalize_training_surface(self, merged_config: Dict[str, Any]) -> None:
+    def _normalize_training_surface(self, merged_config: dict[str, Any]) -> None:
         training = merged_config.setdefault("training", {})
         continual = normalize_continual_training_config(
             training.get("continual", {}),
@@ -181,10 +182,10 @@ class ConfigurationManager:
 
 
 _CONFIG_LOCK = RLock()
-_CONFIG_CACHE: Dict[tuple[str, Optional[str]], ConfigurationManager] = {}
+_CONFIG_CACHE: dict[tuple[str, str | None], ConfigurationManager] = {}
 
 
-def _get_manager(config_dir: str | Path | None = None, environment: Optional[str] = None) -> ConfigurationManager:
+def _get_manager(config_dir: str | Path | None = None, environment: str | None = None) -> ConfigurationManager:
     key = (str(DEFAULT_CONFIG_DIR if config_dir is None else Path(config_dir)), environment)
     with _CONFIG_LOCK:
         manager = _CONFIG_CACHE.get(key)
@@ -194,7 +195,7 @@ def _get_manager(config_dir: str | Path | None = None, environment: Optional[str
         return manager
 
 
-def get_config(environment: Optional[str] = None, config_dir: str | Path | None = None) -> Dict[str, Any]:
+def get_config(environment: str | None = None, config_dir: str | Path | None = None) -> dict[str, Any]:
     return _get_manager(config_dir=config_dir, environment=environment).load_all_configs()
 
 

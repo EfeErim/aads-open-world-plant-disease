@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 import torch
 
@@ -25,7 +25,7 @@ def _int_tensor_item(values: Any, index: int, default: int = 0) -> int:
     return int(default)
 
 
-def _score_dict_for_index(values: Any, index: int) -> Dict[str, float]:
+def _score_dict_for_index(values: Any, index: int) -> dict[str, float]:
     return {
         name: _tensor_item(tensor, index)
         for name, tensor in dict(values or {}).items()
@@ -37,17 +37,17 @@ def build_ood_prediction_payloads(
     *,
     confidence: torch.Tensor,
     indices: torch.Tensor,
-    ood: Dict[str, Any],
+    ood: dict[str, Any],
     score_features: torch.Tensor,
     logits: torch.Tensor,
     ood_detector: Any,
-    idx_to_class: Dict[int, str],
-) -> list[Dict[str, Any]]:
+    idx_to_class: dict[int, str],
+) -> list[dict[str, Any]]:
     """Turn one batch of classifier outputs and OOD scores into the public per-image prediction payloads."""
     primary_score_method = str(
         ood.get("primary_score_method", getattr(ood_detector, "primary_score_method", "ensemble")) or "ensemble"
     )
-    results: list[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for index in range(int(indices.numel())):
         predicted_idx = int(indices[index].item())
         candidate_scores = _score_dict_for_index(ood.get("candidate_scores"), index)
@@ -66,7 +66,7 @@ def build_ood_prediction_payloads(
             decision_threshold = float(candidate_thresholds[primary_score_method])
         else:
             decision_threshold = float(candidate_thresholds.get("ensemble", 0.0))
-        ood_analysis: Dict[str, Any] = {
+        ood_analysis: dict[str, Any] = {
             "score_method": primary_score_method,
             "primary_score": primary_score,
             "decision_threshold": decision_threshold,

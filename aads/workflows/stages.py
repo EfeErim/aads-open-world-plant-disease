@@ -1,7 +1,7 @@
 """Training workflow stages: run the session, persist artifacts and apply the OOD score policy."""
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from aads.training.services.ood_score_selection import (
     apply_primary_score_method_to_evaluation,
@@ -21,7 +21,7 @@ from aads.training.validation import evaluate_model_with_artifact_metrics
 from aads.workflows.run_setup import loader_size, select_calibration_source
 
 
-def persist_training_artifacts(*, artifact_dir: Path, history_payload: Dict[str, Any], batch_metrics_csv: Path, telemetry: Any) -> Dict[str, Any]:
+def persist_training_artifacts(*, artifact_dir: Path, history_payload: dict[str, Any], batch_metrics_csv: Path, telemetry: Any) -> dict[str, Any]:
     batch_history = load_batch_metrics_history(batch_metrics_csv)
     return {
         **persist_training_history_artifacts(
@@ -49,20 +49,20 @@ def persist_evaluation_artifacts(
     trainer: Any,
     loader: Any,
     ood_loader: Any,
-    detected_classes: List[str],
+    detected_classes: list[str],
     telemetry: Any,
     run_id: str,
     crop_name: str,
-    loader_sizes: Dict[str, int],
+    loader_sizes: dict[str, int],
     split_name: str,
     artifact_subdir: str,
     evaluation_result: Any = None,
     requested_primary_score_method: str = "auto",
     selected_primary_score_method: str = "auto",
     selection_source: str = "",
-    gate_targets: Optional[Dict[str, float]] = None,
+    gate_targets: dict[str, float] | None = None,
     gate_auxiliary_ood_diagnostics: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if trainer is None or loader_size(loader) <= 0:
         return {}
 
@@ -116,19 +116,19 @@ def persist_split_artifacts(
     *,
     artifact_dir: Path,
     trainer: Any,
-    loaders: Dict[str, Any],
-    detected_classes: List[str],
+    loaders: dict[str, Any],
+    detected_classes: list[str],
     telemetry: Any,
     run_id: str,
     crop_name: str,
-    loader_sizes: Dict[str, int],
-    evaluation_results: Dict[str, Any],
+    loader_sizes: dict[str, int],
+    evaluation_results: dict[str, Any],
     requested_primary_score_method: str,
     selected_primary_score_method: str,
     selection_source: str,
-    gate_targets: Optional[Dict[str, float]] = None,
+    gate_targets: dict[str, float] | None = None,
     gate_auxiliary_ood_diagnostics: bool = False,
-) -> Dict[str, Dict[str, Any]]:
+) -> dict[str, dict[str, Any]]:
     split_specs = (
         ("val", loaders.get("val"), "validation"),
         ("test", loaders.get("test"), "test"),
@@ -185,13 +185,13 @@ def apply_score_threshold_override_to_trainer(trainer: Any, *, primary_score_met
 def select_and_apply_real_ood_dev_policy(
     *,
     trainer: Any,
-    loaders: Dict[str, Any],
+    loaders: dict[str, Any],
     requested_method: str,
     fallback_method: str,
     target_fpr: float,
     evaluate_fn: Any = None,
     selection_builder: Any = None,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Select and apply an OOD method/threshold using only ID dev plus OOD dev evidence."""
     if trainer is None or not is_auto_primary_score_method(requested_method):
         return None
@@ -228,8 +228,8 @@ def select_and_apply_real_ood_dev_policy(
     return selection
 
 
-def build_evaluation_gate_targets(evaluation_cfg: Dict[str, Any]) -> Dict[str, float]:
-    targets: Dict[str, float] = {}
+def build_evaluation_gate_targets(evaluation_cfg: dict[str, Any]) -> dict[str, float]:
+    targets: dict[str, float] = {}
     for config_key, target_key in (
         ("min_in_distribution_samples", "in_distribution_samples"),
         ("min_ood_samples", "ood_samples"),
@@ -244,9 +244,9 @@ def execute_training_session_logic(
     session: Any,
     batch_recorder: BatchMetricsRecorder,
     adapter: Any,
-    loaders: Dict[str, Any],
-    loader_sizes: Dict[str, int],
-) -> Tuple[Dict[str, Any], bool, str, Any, Dict[str, Any], Any]:
+    loaders: dict[str, Any],
+    loader_sizes: dict[str, int],
+) -> tuple[dict[str, Any], bool, str, Any, dict[str, Any], Any]:
     try:
         history = session.run()
     finally:
@@ -260,7 +260,7 @@ def execute_training_session_logic(
     restore_best_state = getattr(session, "restore_best_model_state", None)
     best_state_restored = bool(restore_best_state()) if callable(restore_best_state) else False
     calibration_split_name, calibration_loader = select_calibration_source(loaders, loader_sizes)
-    ood_calibration: Dict[str, Any] = {}
+    ood_calibration: dict[str, Any] = {}
     if loader_size(calibration_loader) > 0:
         ood_calibration = adapter.calibrate_ood(calibration_loader)
     return (
@@ -276,12 +276,12 @@ def execute_training_session_logic(
 def run_classifier_rebalance_logic(
     adapter: Any,
     trainer: Any,
-    loaders: Dict[str, Any],
-    training_cfg: Dict[str, Any],
-    colab_cfg: Dict[str, Any],
+    loaders: dict[str, Any],
+    training_cfg: dict[str, Any],
+    colab_cfg: dict[str, Any],
     telemetry: Any,
     run_id: str,
-) -> Tuple[Any, Dict[str, Any], str, Any, Dict[str, Any], bool]:
+) -> tuple[Any, dict[str, Any], str, Any, dict[str, Any], bool]:
     rebalance_cfg = dict(training_cfg.get("classifier_rebalance", {}))
     if trainer is None or not bool(rebalance_cfg.get("enabled", False)):
         return trainer, {}, "", None, {}, False

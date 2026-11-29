@@ -10,11 +10,12 @@ import os
 import sys
 import time
 import traceback
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterator, List, Optional
+from typing import Any
 
 from aads.shared.artifacts import ArtifactStore
 from aads.shared.coercion import utc_now_iso
@@ -102,7 +103,7 @@ class _SyncState:
     logs_synced_bytes: int = 0
     last_sync_ts: str = ""
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "events_synced": int(self.events_synced),
             "logs_synced_bytes": int(self.logs_synced_bytes),
@@ -110,7 +111,7 @@ class _SyncState:
         }
 
     @classmethod
-    def from_path(cls, path: Path) -> "_SyncState":
+    def from_path(cls, path: Path) -> _SyncState:
         if not path.exists():
             return cls()
         try:
@@ -132,9 +133,9 @@ class ColabLiveTelemetry:
         self,
         *,
         notebook_name: str,
-        run_id: Optional[str] = None,
-        drive_root: Optional[str | Path] = None,
-        local_root: Optional[str | Path] = None,
+        run_id: str | None = None,
+        drive_root: str | Path | None = None,
+        local_root: str | Path | None = None,
         sync_interval_sec: float = 5.0,
         latest_status_min_interval_sec: float = 15.0,
     ) -> None:
@@ -168,23 +169,23 @@ class ColabLiveTelemetry:
         self._drive_mount_required = _requires_google_drive_mount(self.drive_root)
 
         self._sync_state = _SyncState.from_path(self.local_sync_state_path)
-        self._artifact_index: List[Dict[str, Any]] = self._load_artifact_index()
-        self._summary_metadata: Dict[str, Any] = {}
+        self._artifact_index: list[dict[str, Any]] = self._load_artifact_index()
+        self._summary_metadata: dict[str, Any] = {}
         self._last_sync_attempt = 0.0
         self._drive_available = False
         self._sequence = 0
-        self._repo_output_dir: Optional[Path] = None
-        self._repo_notebook_path: Optional[Path] = None
-        self._repo_notebook_exporter: Optional[Callable[[Path], Optional[Path]]] = None
+        self._repo_output_dir: Path | None = None
+        self._repo_notebook_path: Path | None = None
+        self._repo_notebook_exporter: Callable[[Path], Path | None] | None = None
         self._last_latest_write_at = 0.0
-        self._pending_latest_payload: Optional[Dict[str, Any]] = None
+        self._pending_latest_payload: dict[str, Any] | None = None
         self._pending_latest_drive_sync = False
-        self._last_drive_issue: Optional[tuple[str, str]] = None
+        self._last_drive_issue: tuple[str, str] | None = None
         self._storage_exhausted = False
 
         self.local_run_dir.mkdir(parents=True, exist_ok=True)
         self._local_artifact_store = ArtifactStore(self.local_artifacts_dir)
-        self._drive_artifact_store: Optional[ArtifactStore] = None
+        self._drive_artifact_store: ArtifactStore | None = None
         self._ensure_drive_surface()
         self.emit_event(
             "run_started",
@@ -256,10 +257,10 @@ class ColabLiveTelemetry:
     def configure_repo_output_export(
         self,
         *,
-        output_dir: Optional[str | Path] = None,
-        notebook_filename: Optional[str] = None,
-        notebook_path: Optional[str | Path] = None,
-        export_notebook_fn: Callable[[Path], Optional[Path]],
+        output_dir: str | Path | None = None,
+        notebook_filename: str | None = None,
+        notebook_path: str | Path | None = None,
+        export_notebook_fn: Callable[[Path], Path | None],
     ) -> None:
         if notebook_path is not None:
             self._repo_notebook_path = Path(notebook_path)
@@ -286,12 +287,12 @@ class ColabLiveTelemetry:
         self,
         *,
         reason: str,
-        cell_name: Optional[str] = None,
-    ) -> Optional[Path]:
+        cell_name: str | None = None,
+    ) -> Path | None:
         if self._repo_notebook_exporter is None or self._repo_notebook_path is None:
             return None
 
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "reason": str(reason),
             "output_dir": str(self._repo_output_dir) if self._repo_output_dir is not None else "",
             "notebook_path": str(self._repo_notebook_path),
@@ -331,7 +332,7 @@ class ColabLiveTelemetry:
             )
             return None
 
-    def _load_artifact_index(self) -> List[Dict[str, Any]]:
+    def _load_artifact_index(self) -> list[dict[str, Any]]:
         if not self.local_artifact_index_path.exists():
             return []
         try:
@@ -342,7 +343,7 @@ class ColabLiveTelemetry:
             logger.warning("Ignoring unreadable artifact index %s: %s", self.local_artifact_index_path, exc)
         return []
 
-    def _upsert_artifact_index_entry(self, payload: Dict[str, Any]) -> None:
+    def _upsert_artifact_index_entry(self, payload: dict[str, Any]) -> None:
         relative_path = str(payload.get("relative_path", "")).strip().replace("\\", "/")
         if not relative_path:
             return
@@ -358,7 +359,7 @@ class ColabLiveTelemetry:
         self._artifact_index.append(normalized)
         self._store_artifact_index()
 
-    def merge_summary_metadata(self, payload: Dict[str, Any]) -> None:
+    def merge_summary_metadata(self, payload: dict[str, Any]) -> None:
         if not isinstance(payload, dict) or not payload:
             return
         self._summary_metadata = deep_merge(self._summary_metadata, payload)
@@ -386,13 +387,13 @@ class ColabLiveTelemetry:
             self.sync_pending()
             self._last_sync_attempt = now
 
-    def _latest_status_event_type(self, payload: Dict[str, Any]) -> str:
+    def _latest_status_event_type(self, payload: dict[str, Any]) -> str:
         status = payload.get("status", {})
         if not isinstance(status, dict):
             return ""
         return str(status.get("event_type", "")).strip().lower()
 
-    def _should_write_latest_now(self, payload: Dict[str, Any], *, force: bool = False) -> bool:
+    def _should_write_latest_now(self, payload: dict[str, Any], *, force: bool = False) -> bool:
         if force:
             return True
         event_type = self._latest_status_event_type(payload)
@@ -404,7 +405,7 @@ class ColabLiveTelemetry:
             return True
         return (time.monotonic() - self._last_latest_write_at) >= self.latest_status_min_interval_sec
 
-    def _write_latest_payload(self, payload: Dict[str, Any]) -> None:
+    def _write_latest_payload(self, payload: dict[str, Any]) -> None:
         write_json(self.local_latest_path, payload, sort_keys=True)
         drive_synced = False
         if self._ensure_drive_surface():
@@ -425,7 +426,7 @@ class ColabLiveTelemetry:
             self._pending_latest_payload = dict(payload)
             self._pending_latest_drive_sync = True
 
-    def _append_event_local(self, payload: Dict[str, Any]) -> None:
+    def _append_event_local(self, payload: dict[str, Any]) -> None:
         _append_line(self.local_events_path, _safe_json(payload))
 
     def _append_log_local(self, line: str) -> None:
@@ -434,12 +435,12 @@ class ColabLiveTelemetry:
     def emit_event(
         self,
         event_type: str,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
         *,
         phase: str = "runtime",
         level: str = "info",
         force_sync: bool = True,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         self._sequence += 1
         record = {
             "ts": utc_now_iso(),
@@ -549,7 +550,7 @@ class ColabLiveTelemetry:
             )
             self._periodic_sync(force=True)
 
-    def update_latest(self, status_payload: Dict[str, Any], *, force: bool = False) -> None:
+    def update_latest(self, status_payload: dict[str, Any], *, force: bool = False) -> None:
         if self._storage_exhausted:
             return
         payload = {
@@ -661,7 +662,7 @@ class ColabLiveTelemetry:
             except Exception as exc:
                 self._record_drive_unavailable(operation="sync_logs", error=f"{exc.__class__.__name__}: {exc}")
 
-    def close(self, final_payload: Optional[Dict[str, Any]] = None) -> None:
+    def close(self, final_payload: dict[str, Any] | None = None) -> None:
         pending = self._pending_latest_payload
         if pending is not None:
             self._write_latest_payload(pending)

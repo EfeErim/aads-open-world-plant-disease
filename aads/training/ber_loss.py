@@ -9,8 +9,6 @@ Reference: OpenCIL benchmark — BER for robust class-incremental OOD detection.
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
-
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -85,7 +83,7 @@ class BERLoss(nn.Module):
         labels: torch.Tensor,
         label_smoothing: float = 0.0,
         class_weight: torch.Tensor | None = None,
-    ) -> Tuple[torch.Tensor, Dict[str, float]]:
+    ) -> tuple[torch.Tensor, dict[str, float]]:
         """Compute CE + BER loss.
 
         Args:

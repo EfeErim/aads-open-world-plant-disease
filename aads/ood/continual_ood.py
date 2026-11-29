@@ -11,7 +11,7 @@ RAPS modes.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 
@@ -91,7 +91,7 @@ class ClassCalibration:
     knn_distance_mu: float = 0.0
     knn_distance_sigma: float = 1.0
     knn_threshold: float = 0.0
-    knn_bank: Optional[torch.Tensor] = None
+    knn_bank: torch.Tensor | None = None
     knn_k: int = DEFAULT_KNN_K
     sure_semantic_threshold: float = 0.0
     sure_confidence_threshold: float = 0.0
@@ -116,7 +116,7 @@ class ContinualOODDetector:
         knn_backend: str = "auto",
         knn_chunk_size: int = DEFAULT_KNN_CHUNK_SIZE,
         radial_l2_enabled: bool = False,
-        radial_beta_range: Tuple[float, float] = (0.5, 2.0),
+        radial_beta_range: tuple[float, float] = (0.5, 2.0),
         radial_beta_steps: int = 16,
         sure_enabled: bool = False,
         sure_semantic_percentile: float = 95.0,
@@ -128,13 +128,13 @@ class ContinualOODDetector:
         conformal_raps_k_reg: int = 1,
         energy_temperature: float = 1.0,
         energy_temperature_mode: str = "fixed",
-        energy_temperature_range: Tuple[float, float] = (0.5, 3.0),
+        energy_temperature_range: tuple[float, float] = (0.5, 3.0),
         energy_temperature_steps: int = 16,
         react_enabled: bool = False,
         react_percentile: float = 0.99,
         react_apply_during_calibration: bool = True,
         react_apply_during_inference: bool = True,
-        score_threshold_overrides: Optional[Dict[str, float]] = None,
+        score_threshold_overrides: dict[str, float] | None = None,
     ) -> None:
         self.threshold_factor = float(threshold_factor)
         self.primary_score_method = normalize_primary_score_method(primary_score_method)
@@ -142,13 +142,13 @@ class ContinualOODDetector:
         self.knn_bank_cap = int(knn_bank_cap)
         self.knn_backend = normalize_knn_backend(knn_backend)
         self.knn_chunk_size = int(knn_chunk_size)
-        self.class_stats: Dict[int, ClassCalibration] = {}
+        self.class_stats: dict[int, ClassCalibration] = {}
         self.calibration_version = 0
 
         self.radial_l2_enabled = bool(radial_l2_enabled)
         self.radial_beta_range = (float(radial_beta_range[0]), float(radial_beta_range[1]))
         self.radial_beta_steps = int(radial_beta_steps)
-        self.radial_beta: Optional[float] = None
+        self.radial_beta: float | None = None
 
         self.sure_enabled = bool(sure_enabled)
         self.sure_semantic_percentile = float(sure_semantic_percentile)
@@ -159,7 +159,7 @@ class ContinualOODDetector:
         self.conformal_method = normalize_conformal_method(conformal_method)
         self.conformal_raps_lambda = float(conformal_raps_lambda)
         self.conformal_raps_k_reg = int(conformal_raps_k_reg)
-        self.conformal_qhat: Optional[float] = None
+        self.conformal_qhat: float | None = None
 
         self.energy_temperature = normalize_temperature(float(energy_temperature))
         self.energy_temperature_mode = str(energy_temperature_mode or "fixed").strip().lower()
@@ -172,8 +172,8 @@ class ContinualOODDetector:
         self.react_percentile = float(react_percentile)
         self.react_apply_during_calibration = bool(react_apply_during_calibration)
         self.react_apply_during_inference = bool(react_apply_during_inference)
-        self.react_threshold: Optional[float] = None
-        self.score_threshold_overrides: Dict[str, float] = {}
+        self.react_threshold: float | None = None
+        self.score_threshold_overrides: dict[str, float] = {}
         for method_name, threshold in dict(score_threshold_overrides or {}).items():
             self.set_score_threshold_override(method_name, threshold)
 
@@ -185,7 +185,7 @@ class ContinualOODDetector:
         return energy_from_logits(logits, temperature=self.energy_temperature)
 
     @staticmethod
-    def _calibrated_class_ids(labels: torch.Tensor) -> List[int]:
+    def _calibrated_class_ids(labels: torch.Tensor) -> list[int]:
         return [int(class_id) for class_id in torch.unique(labels).tolist()]
 
     @staticmethod
@@ -194,8 +194,8 @@ class ContinualOODDetector:
         class_count: int,
         calibration_version: int,
         primary_score_method: str,
-        radial_beta: Optional[float],
-        conformal_qhat: Optional[float],
+        radial_beta: float | None,
+        conformal_qhat: float | None,
         knn_k: int,
         knn_bank_cap: int,
         knn_backend: str,
@@ -204,9 +204,9 @@ class ContinualOODDetector:
         energy_temperature: float,
         react_enabled: bool,
         react_percentile: float,
-        react_threshold: Optional[float],
-    ) -> Dict[str, float | str]:
-        result: Dict[str, float | str] = {
+        react_threshold: float | None,
+    ) -> dict[str, float | str]:
+        result: dict[str, float | str] = {
             "num_classes": float(class_count),
             "calibration_version": float(calibration_version),
             "primary_score_method": str(primary_score_method),
@@ -239,14 +239,14 @@ class ContinualOODDetector:
         return mean, var
 
     @staticmethod
-    def _knn_bank_on_input_device(stats: ClassCalibration, reference: torch.Tensor) -> Optional[torch.Tensor]:
+    def _knn_bank_on_input_device(stats: ClassCalibration, reference: torch.Tensor) -> torch.Tensor | None:
         if stats.knn_bank is None or stats.knn_bank.numel() <= 0:
             return None
         target_dtype = reference.dtype if torch.is_floating_point(reference) else torch.float32
         return stats.knn_bank.to(device=reference.device, dtype=target_dtype)
 
     @staticmethod
-    def _default_score_result(primary_score_method: str) -> Dict[str, Any]:
+    def _default_score_result(primary_score_method: str) -> dict[str, Any]:
         return {
             "mahalanobis_z": 0.0,
             "energy_z": 0.0,
@@ -266,7 +266,7 @@ class ContinualOODDetector:
             "sure_confidence_reject": None,
         }
 
-    def _default_score_batch(self, *, count: int, device: torch.device) -> Dict[str, Any]:
+    def _default_score_batch(self, *, count: int, device: torch.device) -> dict[str, Any]:
         base = self._default_score_result(self.primary_score_method)
         float_fields = {
             "mahalanobis_z",
@@ -278,7 +278,7 @@ class ContinualOODDetector:
             "primary_score",
             "decision_threshold",
         }
-        result: Dict[str, Any] = {}
+        result: dict[str, Any] = {}
         for field, value in base.items():
             if field in {"score_method", "candidate_scores", "candidate_thresholds"}:
                 continue
@@ -306,7 +306,7 @@ class ContinualOODDetector:
 
     @staticmethod
     def _set_sure_thresholds(
-        class_stats: Dict[int, ClassCalibration],
+        class_stats: dict[int, ClassCalibration],
         *,
         semantic_threshold: float,
         confidence_threshold: float,
@@ -320,7 +320,7 @@ class ContinualOODDetector:
             return radial_l2_normalize(features, self.radial_beta)
         return features
 
-    def fit_react_threshold(self, features: torch.Tensor) -> Optional[float]:
+    def fit_react_threshold(self, features: torch.Tensor) -> float | None:
         if not self.react_enabled or features.numel() <= 0:
             self.react_threshold = None
             return None
@@ -399,7 +399,7 @@ class ContinualOODDetector:
         chunk_size: int,
         exclude_self: bool,
     ) -> torch.Tensor:
-        topk_values: Optional[torch.Tensor] = None
+        topk_values: torch.Tensor | None = None
         resolved_chunk_size = max(1, int(chunk_size))
         for start in range(0, int(ref_bank.shape[0]), resolved_chunk_size):
             distances = cls._pairwise_l2(query, ref_bank[start:start + resolved_chunk_size])
@@ -449,7 +449,7 @@ class ContinualOODDetector:
     def _knn_distances_from_bank(
         self,
         features: torch.Tensor,
-        bank: Optional[torch.Tensor],
+        bank: torch.Tensor | None,
         *,
         k: int,
         exclude_self: bool = False,
@@ -508,7 +508,7 @@ class ContinualOODDetector:
             exclude_self=exclude_self,
         )
 
-    def _score_class_batch(self, class_id: int, features: torch.Tensor, logits: torch.Tensor) -> Dict[str, Any]:
+    def _score_class_batch(self, class_id: int, features: torch.Tensor, logits: torch.Tensor) -> dict[str, Any]:
         batch_size = int(features.shape[0])
         if batch_size <= 0:
             return self._default_score_batch(count=0, device=features.device)
@@ -553,7 +553,7 @@ class ContinualOODDetector:
         decision_threshold = candidate_thresholds[self.primary_score_method]
         is_ood = primary_score > decision_threshold
 
-        result: Dict[str, Any] = {
+        result: dict[str, Any] = {
             "mahalanobis_z": mahalanobis_z,
             "energy_z": energy_z,
             "energy_score": candidate_scores["energy"],
@@ -583,7 +583,7 @@ class ContinualOODDetector:
             result["sure_confidence_reject"] = torch.zeros(batch_size, dtype=torch.bool, device=features.device)
         return result
 
-    def calibration_issue(self) -> Optional[str]:
+    def calibration_issue(self) -> str | None:
         if not self.class_stats:
             return "OOD detector has no calibrated class statistics."
         if self.calibration_version <= 0:
@@ -616,7 +616,7 @@ class ContinualOODDetector:
         best_temperature, _best_nll = select_temperature_from_logits(logits, labels, candidate_temperatures=candidates)
         self.energy_temperature = normalize_temperature(best_temperature)
 
-    def calibrate(self, features: torch.Tensor, logits: torch.Tensor, labels: torch.Tensor) -> Dict[str, Any]:
+    def calibrate(self, features: torch.Tensor, logits: torch.Tensor, labels: torch.Tensor) -> dict[str, Any]:
         if features.ndim != 2:
             raise ValueError("features must be [N, D]")
         if logits.ndim != 2:
@@ -781,8 +781,8 @@ class ContinualOODDetector:
         self,
         features: torch.Tensor,
         logits: torch.Tensor,
-        idx_to_class: Dict[int, str],
-    ) -> List[str]:
+        idx_to_class: dict[int, str],
+    ) -> list[str]:
         if not self.conformal_enabled or self.conformal_qhat is None:
             return []
 
@@ -811,8 +811,8 @@ class ContinualOODDetector:
         self,
         features: torch.Tensor,
         logits: torch.Tensor,
-        predicted_labels: Optional[torch.Tensor] = None,
-    ) -> Dict[str, Any]:
+        predicted_labels: torch.Tensor | None = None,
+    ) -> dict[str, Any]:
         if features.ndim != 2 or logits.ndim != 2:
             raise ValueError("features/logits must be batched tensors [N, D] and [N, C]")
 
@@ -878,7 +878,7 @@ class ContinualOODDetector:
                 for field, storage in sure_bool_outputs.items():
                     storage.index_copy_(0, indices, batch_result[field])
 
-        output: Dict[str, Any] = {
+        output: dict[str, Any] = {
             **float_outputs,
             **bool_outputs,
             "calibration_version": torch.full(

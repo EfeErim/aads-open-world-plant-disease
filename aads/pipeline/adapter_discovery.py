@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Optional
 
 from aads.shared.adapter_paths import ADAPTER_BUNDLE_DIR_NAME, normalize_adapter_name, resolve_adapter_bundle_dir
 from aads.shared.json_utils import read_json_dict
@@ -17,7 +16,7 @@ from aads.shared.json_utils import read_json_dict
 _logger = logging.getLogger(__name__)
 
 
-def discover_fallback_adapter_dir(search_root: Path, crop_name: str, part_name: Optional[str], allow_cross_part: bool) -> Optional[Path]:
+def discover_fallback_adapter_dir(search_root: Path, crop_name: str, part_name: str | None, allow_cross_part: bool) -> Path | None:
     if not search_root.exists() or not search_root.is_dir():
         return None
 
@@ -74,7 +73,7 @@ def discover_fallback_adapter_dir(search_root: Path, crop_name: str, part_name: 
     return ranked_candidates[0][1]
 
 
-def resolve_adapter_dir(adapter_root: Path, crop_name: str, part_name: Optional[str], allow_cross_part: bool, adapter_dir_override: Optional[Path] = None) -> Path:
+def resolve_adapter_dir(adapter_root: Path, crop_name: str, part_name: str | None, allow_cross_part: bool, adapter_dir_override: Path | None = None) -> Path:
     if adapter_dir_override is not None:
         root = Path(adapter_dir_override)
         try:

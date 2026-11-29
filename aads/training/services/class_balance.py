@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, Sequence, cast
+from typing import Any, cast
 
 from aads.shared.json_utils import read_json
 from aads.shared.string_utils import normalize_class_name
@@ -36,7 +37,7 @@ def compute_effective_number_weights(
     return [float(weight / mean_weight) for weight in raw_weights]
 
 
-def _manifest_payload(crop_root: Path) -> tuple[str, Dict[str, Any]]:
+def _manifest_payload(crop_root: Path) -> tuple[str, dict[str, Any]]:
     filename = "split_manifest.json"
     path = crop_root / filename
     if not path.exists():
@@ -47,12 +48,12 @@ def _manifest_payload(crop_root: Path) -> tuple[str, Dict[str, Any]]:
     return "", {}
 
 
-def _manifest_class_counts(crop_root: Path) -> tuple[str, Dict[str, int], list[str]]:
+def _manifest_class_counts(crop_root: Path) -> tuple[str, dict[str, int], list[str]]:
     filename, payload = _manifest_payload(crop_root)
     if not filename:
         return "", {}, []
     classes = payload.get("classes", [])
-    counts: Dict[str, int] = {}
+    counts: dict[str, int] = {}
     skipped: list[str] = []
     if isinstance(classes, list):
         for entry in classes:
@@ -93,13 +94,13 @@ def resolve_reference_class_counts(
     crop_name: str,
     data_dir: str | Path,
     detected_classes: Sequence[str],
-    split_class_counts: Dict[str, Dict[str, int]],
+    split_class_counts: dict[str, dict[str, int]],
     dataset_key: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     crop_root = Path(data_dir) / str(dataset_key or crop_name)
     filename, manifest_counts, skipped = _manifest_class_counts(crop_root)
     normalized_detected = [str(normalize_class_name(name) or "") for name in list(detected_classes)]
-    resolved_counts: Dict[str, int] = {}
+    resolved_counts: dict[str, int] = {}
     missing: list[str] = []
     if manifest_counts:
         for class_name, normalized in zip(detected_classes, normalized_detected):
@@ -152,7 +153,7 @@ def build_class_balance_runtime(
     crop_name: str,
     data_dir: str | Path,
     detected_classes: Sequence[str],
-    split_class_counts: Dict[str, Dict[str, int]],
+    split_class_counts: dict[str, dict[str, int]],
     dataset_key: str | None = None,
     beta: float = CLASS_BALANCE_BETA,
     min_supported_samples: int = MIN_SUPPORTED_CLASS_SAMPLES,
@@ -161,7 +162,7 @@ def build_class_balance_runtime(
     allow_under_min_training: bool = False,
     resolved_train_sampler: str = "",
     allow_sampler_and_loss_rebalance: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     resolved = resolve_reference_class_counts(
         crop_name=crop_name,
         data_dir=data_dir,
@@ -191,7 +192,7 @@ def build_class_balance_runtime(
     ]
     all_classes_resolved = len(resolved_counts) == len(list(detected_classes)) and not missing_classes
     active = bool(all_classes_resolved and not under_min_classes and eligible_classes)
-    weights_by_class: Dict[str, float] = {}
+    weights_by_class: dict[str, float] = {}
     if active:
         ordered_counts = [int(resolved_counts[str(class_name)]) for class_name in detected_classes]
         normalized_weights = compute_effective_number_weights(ordered_counts, beta=float(beta))
@@ -231,7 +232,7 @@ def build_class_balance_runtime(
     }
 
 
-def format_under_min_class_error(class_balance_runtime: Dict[str, Any]) -> str:
+def format_under_min_class_error(class_balance_runtime: dict[str, Any]) -> str:
     counts = dict(class_balance_runtime.get("resolved_class_counts", {}))
     under_min = [str(name) for name in list(class_balance_runtime.get("under_min_classes", []))]
     minimum = int(class_balance_runtime.get("min_supported_samples", MIN_SUPPORTED_CLASS_SAMPLES))

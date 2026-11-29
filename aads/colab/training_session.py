@@ -7,9 +7,10 @@ import contextlib
 import gc
 import logging
 import time
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import matplotlib
 
@@ -48,7 +49,7 @@ logger = logging.getLogger(__name__)
 _EXPECTED_REPO_EXPORTS = ("outputs", "telemetry", "checkpoint_state")
 
 
-def build_notebook_run_id(crop_name: str, part_name: str = "unspecified", *, now: Optional[datetime] = None) -> str:
+def build_notebook_run_id(crop_name: str, part_name: str = "unspecified", *, now: datetime | None = None) -> str:
     stamp = (now or datetime.now()).strftime("%Y-%m-%d_%H-%M-%S")
     crop = slug_label_component(crop_name, default="crop")
     part = slug_label_component(part_name, default="unspecified")
@@ -64,9 +65,9 @@ def build_notebook_run_dir(root: Path, crop_name: str, part_name: str, run_id: s
 def merge_training_summary_fields(
     *,
     root: Path,
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     summary_path = _artifact_dir(root, "training") / "summary.json"
     current = read_json(summary_path, default={}, expect_type=dict)
     merged = deep_merge(dict(current), dict(payload or {}))
@@ -77,14 +78,14 @@ def merge_training_summary_fields(
     return merged
 
 
-def _resolve_traceability_surface(summary_payload: Dict[str, Any]) -> str:
+def _resolve_traceability_surface(summary_payload: dict[str, Any]) -> str:
     notebook_surface = str(summary_payload.get("notebook_surface", "") or "")
     if notebook_surface.endswith(("2_train_continual_sd_lora_adapter.ipynb", "2_interactive_adapter_training.ipynb")):
         return "notebook_2"
     return str(summary_payload.get("surface", "") or "workflow")
 
 
-def _refresh_traceability_records(*, root: Path, summary_payload: Dict[str, Any], telemetry: Any = None) -> None:
+def _refresh_traceability_records(*, root: Path, summary_payload: dict[str, Any], telemetry: Any = None) -> None:
     run_context_path = root / "training" / "run_context.json"
     if not run_context_path.exists():
         return
@@ -140,7 +141,7 @@ def notebook_artifact_root(root: Path) -> Path:
     return _artifact_dir(root)
 
 
-def _path_exists(path_like: Optional[str | Path]) -> bool:
+def _path_exists(path_like: str | Path | None) -> bool:
     return bool(path_like and Path(path_like).expanduser().exists())
 
 
@@ -156,16 +157,16 @@ def _call_if_present(target: Any, method_name: str, *args, **kwargs) -> None:
 
 def build_history_snapshot(
     *,
-    state_history: Optional[Dict[str, Any]] = None,
-    session_history: Optional[Dict[str, Any]] = None,
-    train_loss_curve: List[float],
-    val_loss_curve: List[float],
-    val_acc_curve: List[float],
-    macro_f1_curve: List[float],
-    weighted_f1_curve: List[float],
-    balanced_acc_curve: List[float],
-    gap_curve: List[float],
-) -> Dict[str, Any]:
+    state_history: dict[str, Any] | None = None,
+    session_history: dict[str, Any] | None = None,
+    train_loss_curve: list[float],
+    val_loss_curve: list[float],
+    val_acc_curve: list[float],
+    macro_f1_curve: list[float],
+    weighted_f1_curve: list[float],
+    balanced_acc_curve: list[float],
+    gap_curve: list[float],
+) -> dict[str, Any]:
     if session_history:
         merged = dict(session_history)
         merged.setdefault("per_class_accuracy", list((state_history or {}).get("per_class_accuracy", [])))
@@ -191,9 +192,9 @@ def build_history_snapshot(
 def persist_training_history_artifacts(
     *,
     root: Path,
-    history_snapshot: Dict[str, Any],
+    history_snapshot: dict[str, Any],
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     return persist_training_history_artifacts_core(
         artifact_root=_artifact_dir(root),
         history_snapshot=history_snapshot,
@@ -201,7 +202,7 @@ def persist_training_history_artifacts(
     )
 
 
-def persist_training_curve_figure(*, root: Path, epoch_done: int, telemetry: Any = None) -> Dict[str, Path]:
+def persist_training_curve_figure(*, root: Path, epoch_done: int, telemetry: Any = None) -> dict[str, Path]:
     import matplotlib.pyplot as plt
 
     train_dir = _artifact_dir(root, "training")
@@ -224,8 +225,8 @@ def save_notebook_checkpoint(
     run_id: str,
     telemetry: Any = None,
     mark_best: bool = False,
-    val_loss: Optional[float] = None,
-) -> Optional[Dict[str, Any]]:
+    val_loss: float | None = None,
+) -> dict[str, Any] | None:
     if checkpoint_manager is None:
         return None
     record = checkpoint_manager.save_checkpoint(
@@ -244,24 +245,24 @@ def save_notebook_checkpoint(
 def persist_validation_artifacts(
     *,
     root: Path,
-    y_true: List[int],
-    y_pred: List[int],
-    classes: List[str],
+    y_true: list[int],
+    y_pred: list[int],
+    classes: list[str],
     telemetry: Any = None,
     artifact_subdir: str = "validation",
-    gate_targets: Optional[Dict[str, float]] = None,
+    gate_targets: dict[str, float] | None = None,
     require_ood: bool = False,
     emit_metric_gate: bool = True,
-    ood_labels: Optional[List[int]] = None,
-    ood_scores: Optional[List[float]] = None,
-    ood_scores_by_method: Optional[Dict[str, List[float]]] = None,
-    sure_ds_f1: Optional[float] = None,
-    conformal_empirical_coverage: Optional[float] = None,
-    conformal_avg_set_size: Optional[float] = None,
-    ood_type_breakdown: Optional[Dict[str, Any]] = None,
-    context: Optional[Dict[str, Any]] = None,
-    prediction_rows: Optional[List[Dict[str, Any]]] = None,
-) -> Dict[str, Any]:
+    ood_labels: list[int] | None = None,
+    ood_scores: list[float] | None = None,
+    ood_scores_by_method: dict[str, list[float]] | None = None,
+    sure_ds_f1: float | None = None,
+    conformal_empirical_coverage: float | None = None,
+    conformal_avg_set_size: float | None = None,
+    ood_type_breakdown: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+    prediction_rows: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     return persist_validation_artifacts_core(
         artifact_root=_artifact_dir(root),
         y_true=y_true,
@@ -287,15 +288,15 @@ def persist_validation_artifacts(
 def persist_production_readiness_artifact(
     *,
     root: Path,
-    classification_metric_gate: Dict[str, Any] | None,
+    classification_metric_gate: dict[str, Any] | None,
     classification_split: str,
     ood_evidence_source: str | None,
-    ood_metrics: Dict[str, Any] | None,
-    targets: Optional[Dict[str, float]] = None,
-    context: Optional[Dict[str, Any]] = None,
+    ood_metrics: dict[str, Any] | None,
+    targets: dict[str, float] | None = None,
+    context: dict[str, Any] | None = None,
     require_ood: bool = True,
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return persist_production_readiness_artifact_core(
         artifact_root=_artifact_dir(root),
         classification_metric_gate=classification_metric_gate,
@@ -310,8 +311,8 @@ def persist_production_readiness_artifact(
 
 
 def persist_training_run_context_artifact(
-    *, root: Path, context_payload: Dict[str, Any], telemetry: Any = None
-) -> Dict[str, Path]:
+    *, root: Path, context_payload: dict[str, Any], telemetry: Any = None
+) -> dict[str, Path]:
     return persist_training_run_context_artifact_core(
         artifact_root=_artifact_dir(root),
         context_payload=context_payload,
@@ -322,11 +323,11 @@ def persist_training_run_context_artifact(
 def persist_behavioral_acceptance_artifact(
     *,
     root: Path,
-    classification_metrics: Dict[str, Any] | None,
-    prediction_rows: List[Dict[str, Any]] | None,
-    context: Optional[Dict[str, Any]] = None,
+    classification_metrics: dict[str, Any] | None,
+    prediction_rows: list[dict[str, Any]] | None,
+    context: dict[str, Any] | None = None,
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return persist_behavioral_acceptance_artifact_core(
         artifact_root=_artifact_dir(root),
         classification_metrics=classification_metrics,
@@ -339,11 +340,11 @@ def persist_behavioral_acceptance_artifact(
 def persist_behavioral_dev_report_artifact(
     *,
     root: Path,
-    classification_metrics: Dict[str, Any] | None,
-    prediction_rows: List[Dict[str, Any]] | None,
-    context: Optional[Dict[str, Any]] = None,
+    classification_metrics: dict[str, Any] | None,
+    prediction_rows: list[dict[str, Any]] | None,
+    context: dict[str, Any] | None = None,
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return persist_behavioral_dev_report_artifact_core(
         artifact_root=_artifact_dir(root),
         classification_metrics=classification_metrics,
@@ -363,11 +364,11 @@ def _resolve_colab_runtime_api() -> Any:
 
 def build_notebook_completion_report(
     *,
-    state: Optional[Dict[str, Any]] = None,
+    state: dict[str, Any] | None = None,
     telemetry: Any = None,
-    repo_run_exports: Optional[Dict[str, str]] = None,
-    notebook_export_path: Optional[str | Path] = None,
-) -> Dict[str, Any]:
+    repo_run_exports: dict[str, str] | None = None,
+    notebook_export_path: str | Path | None = None,
+) -> dict[str, Any]:
     resolved_state = dict(state or {})
     resolved_exports = dict(repo_run_exports or {})
 
@@ -421,14 +422,14 @@ def maybe_auto_disconnect_colab_runtime(
     *,
     enabled: bool,
     grace_period_sec: float = 20.0,
-    state: Optional[Dict[str, Any]] = None,
+    state: dict[str, Any] | None = None,
     telemetry: Any = None,
-    repo_run_exports: Optional[Dict[str, str]] = None,
-    notebook_export_path: Optional[str | Path] = None,
-    completion_report: Optional[Dict[str, Any]] = None,
-    print_fn: Optional[Callable[[str], None]] = None,
-    runtime_api_resolver: Optional[Callable[[], Any]] = None,
-) -> Dict[str, Any]:
+    repo_run_exports: dict[str, str] | None = None,
+    notebook_export_path: str | Path | None = None,
+    completion_report: dict[str, Any] | None = None,
+    print_fn: Callable[[str], None] | None = None,
+    runtime_api_resolver: Callable[[], Any] | None = None,
+) -> dict[str, Any]:
     emit = print if print_fn is None else print_fn
     report = (
         completion_report
@@ -446,7 +447,7 @@ def maybe_auto_disconnect_colab_runtime(
     report.setdefault("soft_missing", [])
 
     def _publish_status(phase: str, **extra: Any) -> None:
-        payload: Dict[str, Any] = {
+        payload: dict[str, Any] = {
             "phase": str(phase),
             "auto_disconnect": bool(enabled),
             "disconnect_requested": bool(report.get("disconnect_requested", False)),
@@ -509,10 +510,10 @@ def maybe_auto_disconnect_colab_runtime(
 
 
 def cleanup_notebook_training_state(
-    shared_globals: Dict[str, Any],
+    shared_globals: dict[str, Any],
     *,
     label: str = "training target",
-    print_fn: Optional[Callable[[str], None]] = None,
+    print_fn: Callable[[str], None] | None = None,
 ) -> None:
     """Release per-target notebook objects before the next sequential training run."""
     emit = print if print_fn is None else print_fn

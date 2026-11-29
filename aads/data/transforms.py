@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import TYPE_CHECKING, Any, List, Union
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import torch
@@ -68,7 +68,7 @@ def _normalize_augmix_alpha(value: float) -> float:
     return resolved
 
 
-def _normalization_steps() -> List[Any]:
+def _normalization_steps() -> list[Any]:
     from torchvision import transforms
 
     return [
@@ -87,7 +87,7 @@ def build_image_transform(
     augmix_width: int = 3,
     augmix_depth: int = -1,
     augmix_alpha: float = 1.0,
-) -> "transforms.Compose":
+) -> transforms.Compose:
     from torchvision import transforms
 
     if training:
@@ -148,12 +148,12 @@ def build_image_transform(
 
 
 @lru_cache(maxsize=8)
-def get_inference_image_transform(target_size: int) -> "transforms.Compose":
+def get_inference_image_transform(target_size: int) -> transforms.Compose:
     """Cache deterministic inference transforms by target size."""
     return build_image_transform(int(target_size), training=False)
 
 
-def preprocess_image(image: Union[np.ndarray, Image.Image], target_size: int = 224) -> torch.Tensor:
+def preprocess_image(image: np.ndarray | Image.Image, target_size: int = 224) -> torch.Tensor:
     """Normalize a single image into an ImageNet-style tensor."""
     if isinstance(image, np.ndarray):
         if image.ndim == 2:

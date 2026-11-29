@@ -7,8 +7,9 @@ import argparse
 import json
 import logging
 from collections import OrderedDict
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any
 
 from PIL import Image
 
@@ -24,11 +25,11 @@ StatusPrinter = Callable[[str], None]
 RouterCacheKey = tuple[str, str]
 
 _ROUTER_SESSION_CACHE: dict[RouterCacheKey, RouterPipeline] = {}
-_IMAGE_SESSION_CACHE: "OrderedDict[Tuple[str, int, int, Optional[int]], Image.Image]" = OrderedDict()
+_IMAGE_SESSION_CACHE: OrderedDict[tuple[str, int, int, int | None], Image.Image] = OrderedDict()
 _MAX_IMAGE_SESSION_CACHE_ITEMS = 6
 
 
-def _coerce_optional_max_side(value: Any) -> Optional[int]:
+def _coerce_optional_max_side(value: Any) -> int | None:
     if value is None:
         return None
     try:
@@ -42,11 +43,11 @@ def _coerce_optional_max_side(value: Any) -> Optional[int]:
 def _prepare_router_image(
     image_path: str | Path,
     *,
-    max_image_side: Optional[int],
-    status_printer: Optional[StatusPrinter],
+    max_image_side: int | None,
+    status_printer: StatusPrinter | None,
 ) -> Image.Image:
     clamped_side = _coerce_optional_max_side(max_image_side)
-    cache_key: Optional[Tuple[str, int, int, Optional[int]]] = None
+    cache_key: tuple[str, int, int, int | None] | None = None
     image_path_obj = Path(image_path)
     try:
         stat_result = image_path_obj.stat()
@@ -95,12 +96,12 @@ def _prepare_router_image(
     return final_image
 
 
-def _emit_status(status_printer: Optional[StatusPrinter], message: str) -> None:
+def _emit_status(status_printer: StatusPrinter | None, message: str) -> None:
     if status_printer is not None:
         status_printer(str(message))
 
 
-def _build_router_payload(analysis: RouterAnalysisResult) -> Dict[str, Any]:
+def _build_router_payload(analysis: RouterAnalysisResult) -> dict[str, Any]:
     detection = analysis.primary_detection
     return {
         "status": str(analysis.status or "ok"),
@@ -114,11 +115,11 @@ def _build_router_payload(analysis: RouterAnalysisResult) -> Dict[str, Any]:
 
 
 def _resolve_adapter_target(
-    crop_name: Optional[str],
-    part_name: Optional[str],
+    crop_name: str | None,
+    part_name: str | None,
     *,
-    config: Dict[str, Any],
-) -> Dict[str, Any]:
+    config: dict[str, Any],
+) -> dict[str, Any]:
     normalized_crop = str(crop_name or "").strip().lower()
     normalized_part = str(part_name or "").strip().lower() or "unspecified"
     if not normalized_crop or normalized_crop == "unknown":
@@ -142,8 +143,8 @@ def _resolve_adapter_target(
     }
 
 
-def _extract_top_crop_candidates(analysis: RouterAnalysisResult, *, top_candidates: int) -> list[Dict[str, Any]]:
-    best_by_crop: Dict[str, Dict[str, Any]] = {}
+def _extract_top_crop_candidates(analysis: RouterAnalysisResult, *, top_candidates: int) -> list[dict[str, Any]]:
+    best_by_crop: dict[str, dict[str, Any]] = {}
     for detection in analysis.detections:
         crop_name = str(detection.crop or "unknown").strip().lower() or "unknown"
         candidate = {
@@ -169,7 +170,7 @@ def _build_router_diagnostics(
     analysis: RouterAnalysisResult,
     *,
     top_candidates: int,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     top_crop_candidates = _extract_top_crop_candidates(analysis, top_candidates=top_candidates)
     primary = analysis.primary_detection
     primary_payload = {} if primary is None else primary.to_dict()
@@ -189,7 +190,7 @@ def _build_router_diagnostics(
     }
 
 
-def _router_cache_key(*, config_env: Optional[str], device: str) -> RouterCacheKey:
+def _router_cache_key(*, config_env: str | None, device: str) -> RouterCacheKey:
     return (str(config_env or ""), str(device or "cuda").strip().lower())
 
 
@@ -201,11 +202,11 @@ def clear_router_cache() -> None:
 
 def ensure_router_ready(
     *,
-    config_env: Optional[str] = "colab",
+    config_env: str | None = "colab",
     device: str = "cuda",
-    status_printer: Optional[StatusPrinter] = None,
+    status_printer: StatusPrinter | None = None,
     reuse_cached: bool = True,
-    runtime_profile: Optional[str] = None,
+    runtime_profile: str | None = None,
 ) -> RouterPipeline:
     cache_key = _router_cache_key(config_env=config_env, device=device)
     cached_router = _ROUTER_SESSION_CACHE.get(cache_key) if reuse_cached else None
@@ -246,19 +247,19 @@ def ensure_router_ready(
 def run_inference(
     image_path: str | Path,
     *,
-    config_env: Optional[str] = "colab",
-    crop_hint: Optional[str] = None,
-    part_hint: Optional[str] = None,
+    config_env: str | None = "colab",
+    crop_hint: str | None = None,
+    part_hint: str | None = None,
     trust_crop_hint: bool = False,
     device: str = "cuda",
-    status_printer: Optional[StatusPrinter] = None,
+    status_printer: StatusPrinter | None = None,
     reuse_router: bool = True,
     include_diagnostics: bool = False,
     top_candidates: int = 3,
-    runtime_profile: Optional[str] = None,
-    max_image_side: Optional[int] = None,
+    runtime_profile: str | None = None,
+    max_image_side: int | None = None,
     include_adapter_target: bool = True,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     image_ref = Path(image_path)
     _emit_status(status_printer, f"[INFER] image={image_ref.name} device={device}")
     image = _prepare_router_image(
@@ -348,16 +349,16 @@ def run_inference(
 def run_inference_batch(
     image_paths: list[str | Path],
     *,
-    config_env: Optional[str] = "colab",
+    config_env: str | None = "colab",
     device: str = "cuda",
-    status_printer: Optional[StatusPrinter] = None,
+    status_printer: StatusPrinter | None = None,
     reuse_router: bool = True,
     include_diagnostics: bool = False,
     top_candidates: int = 3,
-    runtime_profile: Optional[str] = None,
-    max_image_side: Optional[int] = None,
+    runtime_profile: str | None = None,
+    max_image_side: int | None = None,
     include_adapter_target: bool = True,
-) -> list[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Run router-only crop/part identification for many images with one router batch."""
     if not image_paths:
         return []
@@ -395,7 +396,7 @@ def run_inference_batch(
         runtime_profile=runtime_profile,
     )
     analyses = router.analyze_images_result(images)
-    payloads: list[Dict[str, Any]] = []
+    payloads: list[dict[str, Any]] = []
     router_config = router.config if isinstance(getattr(router, "config", None), dict) else get_config(environment=config_env)
     for image_path, analysis in zip(image_paths, analyses):
         payload = _build_router_payload(analysis)

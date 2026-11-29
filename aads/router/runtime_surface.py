@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from typing import Any, Callable, Dict, Optional, Tuple
+from collections.abc import Callable
+from typing import Any
 
 from PIL import Image
 
@@ -12,8 +13,8 @@ from aads.shared.coercion import coerce_float
 from aads.shared.contracts import RouterAnalysisResult, RouterRequestOptions
 
 RouterAnalyzer = Callable[
-    [Image.Image, Tuple[int, int, int], float, Optional[int]],
-    Dict[str, Any] | RouterAnalysisResult,
+    [Image.Image, tuple[int, int, int], float, int | None],
+    dict[str, Any] | RouterAnalysisResult,
 ]
 
 
@@ -40,7 +41,7 @@ def coerce_non_negative_int(value: Any, default: int = 0) -> int:
         return fallback
 
 
-def resolve_runtime_controls(config: Dict[str, Any], vlm_config: Dict[str, Any]) -> Dict[str, Any]:
+def resolve_runtime_controls(config: dict[str, Any], vlm_config: dict[str, Any]) -> dict[str, Any]:
     configured_max = config.get("vlm_max_detections", vlm_config.get("max_detections", 0))
     configured_max_int = coerce_non_negative_int(configured_max, default=0)
     strict_from_env = (
@@ -89,10 +90,10 @@ def resolve_runtime_controls(config: Dict[str, Any], vlm_config: Dict[str, Any])
 def resolve_request_options(
     *,
     default_confidence_threshold: Any,
-    default_max_detections: Optional[int],
-    confidence_threshold: Optional[float] = None,
-    max_detections: Optional[int] = None,
-    options: Optional[RouterRequestOptions] = None,
+    default_max_detections: int | None,
+    confidence_threshold: float | None = None,
+    max_detections: int | None = None,
+    options: RouterRequestOptions | None = None,
 ) -> RouterRequestOptions:
     if options is not None:
         resolved_max = coerce_non_negative_int(options.max_detections, default=0)
@@ -117,7 +118,7 @@ def resolve_request_options(
 
 
 def normalize_router_analysis_result(
-    analysis: RouterAnalysisResult | Dict[str, Any],
+    analysis: RouterAnalysisResult | dict[str, Any],
     *,
     request: RouterRequestOptions,
     status: str = "ok",
@@ -136,7 +137,7 @@ def normalize_router_analysis_result(
 
 
 def resolve_router_analyzer(
-    actual_pipeline: Optional[str],
-    analyzers: Dict[str, RouterAnalyzer],
-) -> Optional[RouterAnalyzer]:
+    actual_pipeline: str | None,
+    analyzers: dict[str, RouterAnalyzer],
+) -> RouterAnalyzer | None:
     return resolve_active_analyzer(actual_pipeline, analyzers)

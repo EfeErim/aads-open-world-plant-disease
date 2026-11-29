@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import csv
 import re
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Protocol, Sequence, cast
+from typing import Any, Protocol, cast
 
 import numpy as np
 from sklearn.metrics import classification_report, confusion_matrix
@@ -78,7 +79,7 @@ _BATCH_FLOAT_KEYS = {
 }
 _BATCH_BOOL_KEYS = {"optimizer_step_applied"}
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 
 
 class TelemetryArtifactSink(Protocol):
@@ -103,11 +104,11 @@ def _copy_artifacts_to_telemetry(
 
 
 
-def _epoch_rows(history_snapshot: Dict[str, Any]) -> List[List[Any]]:
+def _epoch_rows(history_snapshot: dict[str, Any]) -> list[list[Any]]:
     max_len = max((len(history_snapshot.get(key, [])) for key in _HISTORY_KEYS), default=0)
-    rows: List[List[Any]] = []
+    rows: list[list[Any]] = []
     for index in range(max_len):
-        row: List[Any] = [index + 1]
+        row: list[Any] = [index + 1]
         for key in _HISTORY_KEYS:
             values = history_snapshot.get(key, [])
             row.append(values[index] if index < len(values) else "")
@@ -127,7 +128,7 @@ def _sanitize_filename_component(value: Any, *, default: str = "sample") -> str:
     return normalized or default
 
 
-def _is_hard_example_row(row: Dict[str, Any]) -> bool:
+def _is_hard_example_row(row: dict[str, Any]) -> bool:
     sample_origin = str(row.get("sample_origin", "")).strip().lower()
     is_correct = row.get("is_correct")
     if sample_origin == "in_distribution":
@@ -137,14 +138,14 @@ def _is_hard_example_row(row: Dict[str, Any]) -> bool:
     return False
 
 
-def _hard_example_reason(row: Dict[str, Any]) -> str:
+def _hard_example_reason(row: dict[str, Any]) -> str:
     sample_origin = str(row.get("sample_origin", "")).strip().lower()
     if sample_origin == "ood":
         return "missed_ood_rejection"
     return "misclassified_in_distribution"
 
 
-def _hard_example_sort_key(row: Dict[str, Any]) -> tuple[int, float, str]:
+def _hard_example_sort_key(row: dict[str, Any]) -> tuple[int, float, str]:
     sample_origin = str(row.get("sample_origin", "")).strip().lower()
     image_path = str(row.get("image_path", ""))
     if sample_origin == "ood":
@@ -165,11 +166,11 @@ def _hard_example_sort_key(row: Dict[str, Any]) -> tuple[int, float, str]:
 def _persist_hard_example_artifacts(
     *,
     validation_dir: Path,
-    prediction_rows: Sequence[Dict[str, Any]],
+    prediction_rows: Sequence[dict[str, Any]],
     telemetry: Any = None,
     telemetry_subdir: str,
     thumbnail_limit: int = 24,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     hard_rows = [dict(row) for row in prediction_rows if isinstance(row, dict) and _is_hard_example_row(row)]
     if not hard_rows:
         return {}
@@ -256,8 +257,8 @@ def _coerce_batch_csv_value(key: str, value: str) -> Any:
     return value
 
 
-def load_batch_metrics_history(batch_metrics_csv: Path | str) -> List[Dict[str, Any]]:
-    rows: List[Dict[str, Any]] = []
+def load_batch_metrics_history(batch_metrics_csv: Path | str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
     path = Path(batch_metrics_csv)
     if not path.exists():
         return rows
@@ -275,9 +276,9 @@ class BatchMetricsRecorder:
         training_dir = ensure_artifact_dir(Path(artifact_root), "training")
         self.output_path = write_csv(training_dir / "batch_metrics.csv", _BATCH_KEYS, [])
         self._flush_interval = max(1, int(flush_interval))
-        self._pending_rows: List[List[Any]] = []
+        self._pending_rows: list[list[Any]] = []
 
-    def append(self, payload: Dict[str, Any]) -> None:
+    def append(self, payload: dict[str, Any]) -> None:
         row = [payload.get(key, "") for key in _BATCH_KEYS]
         self._pending_rows.append(row)
         if len(self._pending_rows) >= self._flush_interval:
@@ -294,16 +295,16 @@ class BatchMetricsRecorder:
         self.flush()
 
 
-def _resolve_context_metric(value: Any, context: Dict[str, Any], key: str) -> Any:
+def _resolve_context_metric(value: Any, context: dict[str, Any], key: str) -> Any:
     if value is not None:
         return value
     context_value = context.get(key)
     return None if context_value is None else float(context_value)
 
 
-def _extract_worst_slice_summary(method_name: str, ood_type_breakdown: Dict[str, Any] | None) -> Dict[str, Any]:
+def _extract_worst_slice_summary(method_name: str, ood_type_breakdown: dict[str, Any] | None) -> dict[str, Any]:
     resolved_breakdown = dict(ood_type_breakdown or {})
-    candidates: list[Dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
     for ood_type, payload in resolved_breakdown.items():
         row = dict(payload or {}) if isinstance(payload, dict) else {}
         method_metrics = dict(row.get("method_metrics", {})) if isinstance(row.get("method_metrics"), dict) else {}
@@ -347,17 +348,17 @@ def _build_ood_method_comparison(
     y_true: Sequence[int],
     y_pred: Sequence[int],
     ood_labels: Sequence[int] | None,
-    ood_scores_by_method: Dict[str, Sequence[float]] | None,
+    ood_scores_by_method: dict[str, Sequence[float]] | None,
     sure_ds_f1: float | None,
     conformal_empirical_coverage: float | None,
     conformal_avg_set_size: float | None,
-    context: Dict[str, Any],
-    ood_type_breakdown: Dict[str, Any] | None,
-) -> Dict[str, Any]:
+    context: dict[str, Any],
+    ood_type_breakdown: dict[str, Any] | None,
+) -> dict[str, Any]:
     if not ood_labels or not ood_scores_by_method:
         return {}
     targets = load_plan_targets()
-    methods: Dict[str, Any] = {}
+    methods: dict[str, Any] = {}
     for method_name in SUPPORTED_CONCRETE_OOD_SCORE_METHODS:
         score_values = list(dict(ood_scores_by_method or {}).get(method_name, []) or [])
         if not score_values:
@@ -371,7 +372,7 @@ def _build_ood_method_comparison(
             conformal_empirical_coverage=conformal_empirical_coverage,
             conformal_avg_set_size=conformal_avg_set_size,
         )
-        method_payload: Dict[str, Any] = {
+        method_payload: dict[str, Any] = {
             "pooled_metrics": pooled_metrics,
             "pooled_gate_eligible": bool(
                 validate_ood_metrics(pooled_metrics, targets, require_ood=True).get("passed", False)
@@ -397,11 +398,11 @@ def _build_ood_method_comparison(
 def _build_ood_evidence_summary(
     *,
     split_name: str,
-    metrics: Dict[str, Any],
-    context: Dict[str, Any],
-    ood_type_breakdown: Dict[str, Any] | None,
-    ood_method_comparison: Dict[str, Any] | None,
-) -> Dict[str, Any]:
+    metrics: dict[str, Any],
+    context: dict[str, Any],
+    ood_type_breakdown: dict[str, Any] | None,
+    ood_method_comparison: dict[str, Any] | None,
+) -> dict[str, Any]:
     sample_counts = {
         "classification_samples": (
             None if metrics.get("classification_samples") is None else int(metrics["classification_samples"])
@@ -431,7 +432,7 @@ def _build_ood_evidence_summary(
         "method_comparison": dict(ood_method_comparison or {}),
     }
 
-def _write_per_class_metrics_csv(path: Path, resolved_classes: Sequence[str], report_dict: Dict[str, Any]) -> Path:
+def _write_per_class_metrics_csv(path: Path, resolved_classes: Sequence[str], report_dict: dict[str, Any]) -> Path:
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["class", "precision", "recall", "f1-score", "support"])
@@ -481,9 +482,9 @@ def _render_confusion_matrix(
 def persist_training_history_artifacts(
     *,
     artifact_root: Path,
-    history_snapshot: Dict[str, Any],
+    history_snapshot: dict[str, Any],
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     training_dir = ensure_artifact_dir(artifact_root, "training")
     store = ArtifactStore(training_dir)
     history_json = store.write_json("history.json", history_snapshot)
@@ -509,10 +510,10 @@ def persist_training_history_artifacts(
 def persist_batch_metrics_artifacts(
     *,
     artifact_root: Path,
-    batch_history: Sequence[Dict[str, Any]] | None = None,
+    batch_history: Sequence[dict[str, Any]] | None = None,
     batch_metrics_csv: Path | str | None = None,
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     training_dir = ensure_artifact_dir(artifact_root, "training")
     if batch_metrics_csv is not None:
         batch_csv = Path(batch_metrics_csv)
@@ -520,7 +521,7 @@ def persist_batch_metrics_artifacts(
         history_rows = list(batch_history or [])
         extras = sorted({str(key) for row in history_rows for key in row.keys()} - set(_BATCH_KEYS))
         headers = [*_BATCH_KEYS, *extras]
-        rows: List[List[Any]] = []
+        rows: list[list[Any]] = []
         for row in history_rows:
             rows.append([row.get(key, "") for key in headers])
         batch_csv = write_csv(training_dir / "batch_metrics.csv", headers, rows)
@@ -530,7 +531,7 @@ def persist_batch_metrics_artifacts(
 
 def _plot_epoch_series(
     axis: Any,
-    history_snapshot: Dict[str, Any],
+    history_snapshot: dict[str, Any],
     keys: Sequence[str],
     title: str,
     ylabel: str,
@@ -552,7 +553,7 @@ def _plot_epoch_series(
         axis.text(0.5, 0.5, "No data", ha="center", va="center", transform=axis.transAxes)
 
 
-def _plot_batch_series(axis: Any, batch_history: Sequence[Dict[str, Any]], key: str, title: str, ylabel: str) -> None:
+def _plot_batch_series(axis: Any, batch_history: Sequence[dict[str, Any]], key: str, title: str, ylabel: str) -> None:
     if not batch_history:
         axis.set_title(title)
         axis.set_xlabel("Global Step")
@@ -573,10 +574,10 @@ def _plot_batch_series(axis: Any, batch_history: Sequence[Dict[str, Any]], key: 
 def persist_training_results_figure(
     *,
     artifact_root: Path,
-    history_snapshot: Dict[str, Any],
-    batch_history: Sequence[Dict[str, Any]],
+    history_snapshot: dict[str, Any],
+    batch_history: Sequence[dict[str, Any]],
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -613,9 +614,9 @@ def persist_training_results_figure(
 def persist_training_summary_artifact(
     *,
     artifact_root: Path,
-    summary_payload: Dict[str, Any],
+    summary_payload: dict[str, Any],
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     training_dir = ensure_artifact_dir(artifact_root, "training")
     summary_json = ArtifactStore(training_dir).write_json("summary.json", summary_payload)
     _copy_artifacts_to_telemetry(telemetry, [(summary_json, "training/summary.json")])
@@ -625,9 +626,9 @@ def persist_training_summary_artifact(
 def persist_training_run_context_artifact(
     *,
     artifact_root: Path,
-    context_payload: Dict[str, Any],
+    context_payload: dict[str, Any],
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     training_dir = ensure_artifact_dir(artifact_root, "training")
     run_context_json = ArtifactStore(training_dir).write_json("run_context.json", context_payload)
     _copy_artifacts_to_telemetry(telemetry, [(run_context_json, "training/run_context.json")])
@@ -637,9 +638,9 @@ def persist_training_run_context_artifact(
 def persist_ood_benchmark_artifacts(
     *,
     artifact_root: Path,
-    summary_payload: Dict[str, Any],
+    summary_payload: dict[str, Any],
     telemetry: Any = None,
-) -> Dict[str, Path]:
+) -> dict[str, Path]:
     benchmark_dir = ensure_artifact_dir(artifact_root, "ood_benchmark")
     store = ArtifactStore(benchmark_dir)
     summary_json = store.write_json("summary.json", summary_payload)
@@ -667,7 +668,7 @@ def persist_ood_benchmark_artifacts(
         "eval_ood_samples",
         "resume_key",
     ]
-    rows: List[List[Any]] = []
+    rows: list[list[Any]] = []
     for fold in folds:
         metrics = dict(fold.get("metrics", {}))
         method_metrics = dict(fold.get("method_metrics", {}))
@@ -710,15 +711,15 @@ def persist_ood_benchmark_artifacts(
 def persist_production_readiness_artifact(
     *,
     artifact_root: Path,
-    classification_metric_gate: Dict[str, Any] | None,
+    classification_metric_gate: dict[str, Any] | None,
     classification_split: str,
     ood_evidence_source: str | None,
-    ood_metrics: Dict[str, Any] | None,
-    targets: Dict[str, float] | None = None,
-    context: Dict[str, Any] | None = None,
+    ood_metrics: dict[str, Any] | None,
+    targets: dict[str, float] | None = None,
+    context: dict[str, Any] | None = None,
     require_ood: bool = True,
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     artifact_root = Path(artifact_root)
     artifact_root.mkdir(parents=True, exist_ok=True)
     payload = build_production_readiness(
@@ -738,11 +739,11 @@ def persist_production_readiness_artifact(
 def persist_behavioral_acceptance_artifact(
     *,
     artifact_root: Path,
-    classification_metrics: Dict[str, Any] | None,
-    prediction_rows: Sequence[Dict[str, Any]] | None,
-    context: Dict[str, Any] | None = None,
+    classification_metrics: dict[str, Any] | None,
+    prediction_rows: Sequence[dict[str, Any]] | None,
+    context: dict[str, Any] | None = None,
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Persist the default adapter acceptance decision from held-out sample decisions."""
 
     artifact_root = Path(artifact_root)
@@ -763,11 +764,11 @@ def persist_behavioral_acceptance_artifact(
 def persist_behavioral_dev_report_artifact(
     *,
     artifact_root: Path,
-    classification_metrics: Dict[str, Any] | None,
-    prediction_rows: Sequence[Dict[str, Any]] | None,
-    context: Dict[str, Any] | None = None,
+    classification_metrics: dict[str, Any] | None,
+    prediction_rows: Sequence[dict[str, Any]] | None,
+    context: dict[str, Any] | None = None,
     telemetry: Any = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Persist the non-authoritative candidate-selection report without locked test evidence."""
 
     artifact_root = Path(artifact_root)
@@ -915,20 +916,20 @@ def persist_validation_artifacts(
     classes: Sequence[str],
     telemetry: Any = None,
     artifact_subdir: str = "validation",
-    gate_targets: Dict[str, float] | None = None,
+    gate_targets: dict[str, float] | None = None,
     require_ood: bool = False,
     gate_auxiliary_ood_diagnostics: bool = False,
     emit_metric_gate: bool = True,
     ood_labels: Sequence[int] | None = None,
     ood_scores: Sequence[float] | None = None,
-    ood_scores_by_method: Dict[str, Sequence[float]] | None = None,
+    ood_scores_by_method: dict[str, Sequence[float]] | None = None,
     sure_ds_f1: float | None = None,
     conformal_empirical_coverage: float | None = None,
     conformal_avg_set_size: float | None = None,
-    ood_type_breakdown: Dict[str, Any] | None = None,
-    context: Dict[str, Any] | None = None,
-    prediction_rows: Sequence[Dict[str, Any]] | None = None,
-) -> Dict[str, Any]:
+    ood_type_breakdown: dict[str, Any] | None = None,
+    context: dict[str, Any] | None = None,
+    prediction_rows: Sequence[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     resolved_classes = [str(name) for name in classes]
     resolved_artifact_subdir = str(artifact_subdir or "validation").strip().strip("/\\") or "validation"
     computation = _build_validation_computation(

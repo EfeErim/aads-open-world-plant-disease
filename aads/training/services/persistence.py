@@ -7,7 +7,7 @@ import json
 import random
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 import torch
 
@@ -18,7 +18,7 @@ from aads.training.services.serialization import serialize_ood_state
 from aads.training.types import TrainingCheckpointPayload
 
 
-def _restore_class_index_state(trainer: Any, class_to_idx: Dict[str, int], target_modules_resolved: list[str]) -> None:
+def _restore_class_index_state(trainer: Any, class_to_idx: dict[str, int], target_modules_resolved: list[str]) -> None:
     trainer.class_to_idx = {str(k): int(v) for k, v in class_to_idx.items()}
     trainer.target_modules_resolved = [str(v) for v in target_modules_resolved]
     if hasattr(trainer, "_refresh_class_index_cache"):
@@ -31,7 +31,7 @@ def _load_module_state(module: Any, state: Any, *, strict: bool = True) -> None:
     module.load_state_dict(state, strict=strict)
 
 
-def _load_tensor_state_dict(path: Path, *, device: torch.device | str) -> Dict[str, torch.Tensor]:
+def _load_tensor_state_dict(path: Path, *, device: torch.device | str) -> dict[str, torch.Tensor]:
     """Load a deployment state dict without allowing arbitrary pickle objects."""
     state = torch.load(path, map_location=device, weights_only=True)
     if not isinstance(state, dict) or not state:
@@ -48,10 +48,10 @@ def _restore_checkpoint_component_states(trainer: Any, checkpoint: TrainingCheck
     _load_module_state(trainer.fusion, model_state.get("fusion"))
 
 
-def _capture_module_grad_state(module: Any) -> Dict[str, Any]:
+def _capture_module_grad_state(module: Any) -> dict[str, Any]:
     if module is None:
         return {}
-    payload: Dict[str, Any] = {}
+    payload: dict[str, Any] = {}
     for name, param in module.named_parameters():
         if param.grad is None:
             continue
@@ -112,7 +112,7 @@ def _restore_exported_head_state(trainer: Any, root: Path) -> None:
         _load_module_state(trainer.fusion, _load_tensor_state_dict(fusion_path, device=trainer.device))
 
 
-def _restore_exported_ood_state(trainer: Any, meta: Dict[str, Any]) -> None:
+def _restore_exported_ood_state(trainer: Any, meta: dict[str, Any]) -> None:
     ood_state = meta.get("ood_state", {})
     if isinstance(ood_state, dict) and ood_state:
         trainer.ood_detector = restore_ood_state(
@@ -124,7 +124,7 @@ def _restore_exported_ood_state(trainer: Any, meta: Dict[str, Any]) -> None:
         trainer.ood_detector.calibration_version = int(meta.get("ood_calibration", {}).get("version", 0))
 
 
-def compute_config_hash(contract: Dict[str, Any]) -> str:
+def compute_config_hash(contract: dict[str, Any]) -> str:
     serialized = json.dumps(contract, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
@@ -135,7 +135,7 @@ def assert_exportable_ood_state(ood_detector: ContinualOODDetector) -> None:
 
 
 def restore_ood_state(
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     *,
     default_threshold_factor: float,
     device: torch.device | str | None = None,
@@ -227,8 +227,8 @@ def restore_ood_state(
     return detector
 
 
-def capture_rng_state(*, np_module: Any = None) -> Dict[str, Any]:
-    payload: Dict[str, Any] = {
+def capture_rng_state(*, np_module: Any = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
         "torch": torch.get_rng_state(),
         "python": random.getstate(),
     }
@@ -246,7 +246,7 @@ def capture_rng_state(*, np_module: Any = None) -> Dict[str, Any]:
     return payload
 
 
-def restore_rng_state(payload: Dict[str, Any], *, np_module: Any = None) -> None:
+def restore_rng_state(payload: dict[str, Any], *, np_module: Any = None) -> None:
     if not isinstance(payload, dict):
         return
 
@@ -293,14 +293,14 @@ def build_adapter_metadata(
     *,
     schema_version: str,
     engine: str,
-    trainer_config: Dict[str, Any],
+    trainer_config: dict[str, Any],
     config_hash: str,
     backbone_model_name: str,
     fusion_layers: list[int],
     fusion_output_dim: int,
     fusion_dropout: float,
     fusion_gating: str,
-    class_to_idx: Dict[str, int],
+    class_to_idx: dict[str, int],
     target_modules_resolved: list[str],
     ood_detector: ContinualOODDetector,
     peft_available: bool,
@@ -330,7 +330,7 @@ def build_adapter_metadata(
     )
 
 
-def build_trainer_metadata_payload(trainer: Any) -> Dict[str, Any]:
+def build_trainer_metadata_payload(trainer: Any) -> dict[str, Any]:
     return build_adapter_metadata(
         schema_version="v6",
         engine="continual_sd_lora",
@@ -383,7 +383,7 @@ def snapshot_training_state(trainer: Any, *, np_module: Any = None) -> TrainingC
 
 def restore_training_state(
     trainer: Any,
-    payload: TrainingCheckpointPayload | Dict[str, Any],
+    payload: TrainingCheckpointPayload | dict[str, Any],
     *,
     np_module: Any = None,
 ) -> TrainingCheckpointPayload:
@@ -452,7 +452,7 @@ def save_trainer_adapter(trainer: Any, output_dir: str) -> Path:
     return adapter_dir
 
 
-def load_trainer_adapter(trainer: Any, adapter_dir: str, *, peft_model_cls: Any = None) -> Dict[str, Any]:
+def load_trainer_adapter(trainer: Any, adapter_dir: str, *, peft_model_cls: Any = None) -> dict[str, Any]:
     root = _resolve_adapter_root(adapter_dir)
     meta_path = root / "adapter_meta.json"
     if not meta_path.exists():

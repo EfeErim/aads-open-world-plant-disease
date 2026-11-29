@@ -1,10 +1,10 @@
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
-def emit_event(telemetry: Any, event_type: str, payload: Dict[str, Any], *, phase: str, force_sync: Optional[bool] = None) -> None:
+def emit_event(telemetry: Any, event_type: str, payload: dict[str, Any], *, phase: str, force_sync: bool | None = None) -> None:
     """Call telemetry.emit_event if available, with an optional force_sync flag."""
     if telemetry is None:
         return
@@ -17,7 +17,7 @@ def emit_event(telemetry: Any, event_type: str, payload: Dict[str, Any], *, phas
     emit(event_type, payload, phase=phase, force_sync=force_sync)
 
 
-def update_latest(telemetry: Any, payload: Dict[str, Any]) -> None:
+def update_latest(telemetry: Any, payload: dict[str, Any]) -> None:
     """Call telemetry.update_latest if available."""
     if telemetry is None:
         return

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 from PIL import Image
@@ -35,14 +35,14 @@ class ClipScoreRequest:
     """Request-local state so one scoring flow does not re-encode the same image."""
 
     image: Image.Image
-    image_embedding: Optional[torch.Tensor] = None
+    image_embedding: torch.Tensor | None = None
 
 
 def _normalize_embeddings(embeddings: torch.Tensor) -> torch.Tensor:
     return embeddings / embeddings.norm(dim=-1, keepdim=True)
 
 
-def _open_clip_components(runtime: Any) -> tuple[Dict[str, Any], Any]:
+def _open_clip_components(runtime: Any) -> tuple[dict[str, Any], Any]:
     processor = runtime.bioclip_processor
     model = runtime.bioclip
     if not isinstance(processor, dict) or model is None:
@@ -71,32 +71,32 @@ def _resolve_logits_per_image(model_outputs: Any, model: Any) -> torch.Tensor:
 
 def _build_open_clip_image_batch(
     preprocess: Any,
-    images: List[Image.Image],
+    images: list[Image.Image],
     device: Any,
 ) -> torch.Tensor:
     processed_images = [preprocess(image) for image in images]
     return torch.stack(processed_images, dim=0).to(device)
 
 
-def _best_label_and_score(label_scores: Dict[str, float]) -> tuple[str, float]:
+def _best_label_and_score(label_scores: dict[str, float]) -> tuple[str, float]:
     best_label = max(label_scores, key=lambda label: label_scores[label]) if label_scores else "unknown"
     return best_label, label_scores.get(best_label, 0.0)
 
 
 def _build_limited_prompt_batch(
-    labels: List[str],
+    labels: list[str],
     *,
     label_type: str,
-    vlm_config: Dict[str, Any],
-    num_prompts: Optional[int],
-) -> tuple[List[str], List[int]]:
+    vlm_config: dict[str, Any],
+    num_prompts: int | None,
+) -> tuple[list[str], list[int]]:
     try:
         prompt_limit = int(num_prompts) if num_prompts is not None else 0
     except (TypeError, ValueError, OverflowError):
         prompt_limit = 0
 
-    prompt_texts: List[str] = []
-    prompt_to_class: List[int] = []
+    prompt_texts: list[str] = []
+    prompt_to_class: list[int] = []
     for class_index, label in enumerate(labels):
         class_prompts = build_prompt_ensemble(
             label=label,
@@ -114,12 +114,12 @@ def _build_limited_prompt_batch(
 
 def _score_prompt_probabilities(
     runtime: Any,
-    prompts: List[str],
+    prompts: list[str],
     *,
-    request: Optional[ClipScoreRequest] = None,
-    images: Optional[List[Image.Image]] = None,
-    image_batch_size: Optional[int] = None,
-    image_embeddings: Optional[torch.Tensor] = None,
+    request: ClipScoreRequest | None = None,
+    images: list[Image.Image] | None = None,
+    image_batch_size: int | None = None,
+    image_embeddings: torch.Tensor | None = None,
 ) -> torch.Tensor:
     if request is not None:
         try:
@@ -152,8 +152,8 @@ def _score_prompt_probabilities(
 
 def _score_processor_batch(
     runtime: Any,
-    images: Image.Image | List[Image.Image],
-    prompts: List[str],
+    images: Image.Image | list[Image.Image],
+    prompts: list[str],
 ) -> torch.Tensor:
     processor, model = _processor_components(runtime)
     model_inputs = processor(
@@ -174,8 +174,8 @@ def _aggregate_prompt_probabilities(
     runtime: Any,
     *,
     request: ClipScoreRequest,
-    text_prompts: List[str],
-    prompt_to_class: List[int],
+    text_prompts: list[str],
+    prompt_to_class: list[int],
     class_count: int,
 ) -> torch.Tensor:
     probabilities = _score_prompt_probabilities(runtime, text_prompts, request=request)
@@ -189,7 +189,7 @@ def _aggregate_prompt_probabilities(
 def _aggregate_batch_prompt_probabilities(
     probabilities: torch.Tensor,
     *,
-    prompt_to_class: List[int],
+    prompt_to_class: list[int],
     class_count: int,
 ) -> torch.Tensor:
     if probabilities.numel() <= 0 or class_count <= 0:
@@ -210,8 +210,8 @@ def _aggregate_batch_prompt_probabilities(
 def _class_probabilities_to_label_scores(
     probabilities: torch.Tensor,
     *,
-    labels: List[str],
-) -> Dict[str, float]:
+    labels: list[str],
+) -> dict[str, float]:
     if probabilities.numel() <= 0:
         return {}
     return {
@@ -223,8 +223,8 @@ def _class_probabilities_to_label_scores(
 def _batch_class_probabilities_to_label_scores(
     probabilities: torch.Tensor,
     *,
-    labels: List[str],
-) -> List[Dict[str, float]]:
+    labels: list[str],
+) -> list[dict[str, float]]:
     if probabilities.numel() <= 0:
         return [{} for _ in range(int(probabilities.shape[0]))]
     return [
@@ -236,7 +236,7 @@ def _batch_class_probabilities_to_label_scores(
     ]
 
 
-def get_open_clip_text_embeddings(runtime: Any, prompts: List[str]) -> torch.Tensor:
+def get_open_clip_text_embeddings(runtime: Any, prompts: list[str]) -> torch.Tensor:
     """Get normalized text embeddings for prompts with lightweight in-memory caching."""
     cache_key = tuple(prompts)
     cached = runtime._open_clip_text_embedding_cache.get(cache_key)
@@ -277,9 +277,9 @@ def ensure_open_clip_image_embedding(runtime: Any, request: ClipScoreRequest) ->
 
 def ensure_open_clip_image_embeddings(
     runtime: Any,
-    images: List[Image.Image],
+    images: list[Image.Image],
     *,
-    image_batch_size: Optional[int] = None,
+    image_batch_size: int | None = None,
 ) -> torch.Tensor:
     """Encode many images with open_clip in image batches."""
     if not images:
@@ -289,7 +289,7 @@ def ensure_open_clip_image_embeddings(
 
     preprocess = processor["preprocess"]
     batch_size = max(1, int(image_batch_size or len(images)))
-    embeddings: List[torch.Tensor] = []
+    embeddings: list[torch.Tensor] = []
     for start in range(0, len(images), batch_size):
         image_tensor = _build_open_clip_image_batch(
             preprocess,
@@ -305,7 +305,7 @@ def ensure_open_clip_image_embeddings(
 def score_open_clip_with_image_embeddings(
     runtime: Any,
     image_embeddings: torch.Tensor,
-    prompts: List[str],
+    prompts: list[str],
 ) -> torch.Tensor:
     """Score prompts against precomputed open_clip image embeddings."""
     text_embeds = get_open_clip_text_embeddings(runtime, prompts)
@@ -319,11 +319,11 @@ def score_open_clip_with_image_embeddings(
 
 def encode_and_score_batch(
     runtime: Any,
-    images: List[Image.Image],
-    prompts: List[str],
+    images: list[Image.Image],
+    prompts: list[str],
     *,
-    image_batch_size: Optional[int] = None,
-    image_embeddings: Optional[torch.Tensor] = None,
+    image_batch_size: int | None = None,
+    image_embeddings: torch.Tensor | None = None,
 ) -> torch.Tensor:
     """Encode many images and score against a shared prompt set."""
     if not images or not prompts:
@@ -337,7 +337,7 @@ def encode_and_score_batch(
             return score_open_clip_with_image_embeddings(runtime, embeddings, prompts).detach().cpu()
 
         batch_size = max(1, int(image_batch_size or len(images)))
-        outputs: List[torch.Tensor] = []
+        outputs: list[torch.Tensor] = []
         for start in range(0, len(images), batch_size):
             chunk = images[start : start + batch_size]
             outputs.append(_score_processor_batch(runtime, chunk, prompts).detach().cpu())
@@ -352,11 +352,11 @@ def encode_and_score_batch(
 def clip_score_labels_ensemble(
     runtime: Any,
     image: Image.Image,
-    labels: List[str],
+    labels: list[str],
     *,
     label_type: str = "generic",
-    num_prompts: Optional[int] = None,
-) -> Tuple[str, float, Dict[str, float]]:
+    num_prompts: int | None = None,
+) -> tuple[str, float, dict[str, float]]:
     """
     Score text labels against image with multiple prompts for robustness.
 
@@ -392,16 +392,16 @@ def clip_score_labels_ensemble(
 def clip_score_labels_open_set(
     runtime: Any,
     image: Image.Image,
-    labels: List[str],
+    labels: list[str],
     *,
     label_type: str = "generic",
-    num_prompts: Optional[int] = None,
+    num_prompts: int | None = None,
     open_set_enabled: bool = False,
-    open_set_min_confidence: Optional[float] = None,
-    open_set_margin: Optional[float] = None,
+    open_set_min_confidence: float | None = None,
+    open_set_margin: float | None = None,
     unknown_label: str = "unknown",
-    unknown_prompts: Optional[List[str]] = None,
-) -> Dict[str, Any]:
+    unknown_prompts: list[str] | None = None,
+) -> dict[str, Any]:
     """Score labels once and return open-set diagnostics for downstream gating."""
     if not labels:
         return {
@@ -433,7 +433,7 @@ def clip_score_labels_open_set(
 
     known_class_count = len(labels)
     class_count = known_class_count
-    unknown_class_index: Optional[int] = None
+    unknown_class_index: int | None = None
     if open_set_enabled:
         unknown_class_index = class_count
         text_prompts.extend(
@@ -491,13 +491,13 @@ def clip_score_labels_open_set(
 
 def clip_score_labels_ensemble_batch(
     runtime: Any,
-    images: List[Image.Image],
-    labels: List[str],
+    images: list[Image.Image],
+    labels: list[str],
     *,
     label_type: str = "generic",
-    num_prompts: Optional[int] = None,
-    image_batch_size: Optional[int] = None,
-) -> List[Tuple[str, float, Dict[str, float]]]:
+    num_prompts: int | None = None,
+    image_batch_size: int | None = None,
+) -> list[tuple[str, float, dict[str, float]]]:
     """Batch ensemble scoring for many images against a shared label set."""
     if not images:
         return []
@@ -512,7 +512,7 @@ def clip_score_labels_ensemble_batch(
     )
     if not text_prompts:
         return [("unknown", 0.0, {}) for _ in images]
-    shared_image_embeddings: Optional[torch.Tensor] = None
+    shared_image_embeddings: torch.Tensor | None = None
     if runtime.bioclip_backend == "open_clip":
         shared_image_embeddings = ensure_open_clip_image_embeddings(
             runtime,
@@ -536,7 +536,7 @@ def clip_score_labels_ensemble_batch(
         class_probabilities,
         labels=labels,
     )
-    results: List[Tuple[str, float, Dict[str, float]]] = []
+    results: list[tuple[str, float, dict[str, float]]] = []
     for label_avg_scores in per_image_scores:
         best_label, best_score = _best_label_and_score(label_avg_scores)
         results.append((best_label, best_score, label_avg_scores))

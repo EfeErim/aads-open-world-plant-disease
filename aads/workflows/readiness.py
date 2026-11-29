@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 T = TypeVar("T")
 
@@ -23,11 +24,11 @@ def select_authoritative_value(
 
 
 def select_authoritative_artifacts(
-    validation_artifacts: Dict[str, Any],
-    test_artifacts: Dict[str, Any],
+    validation_artifacts: dict[str, Any],
+    test_artifacts: dict[str, Any],
     *,
     calibration_split_name: str,
-) -> tuple[str, Dict[str, Any]]:
+) -> tuple[str, dict[str, Any]]:
     return select_authoritative_value(
         validation_artifacts,
         test_artifacts,
@@ -52,7 +53,7 @@ def select_authoritative_evaluation(
     )
 
 
-def _apply_selection_metadata(target: Dict[str, Any], selection_metadata: Dict[str, Any] | None) -> None:
+def _apply_selection_metadata(target: dict[str, Any], selection_metadata: dict[str, Any] | None) -> None:
     if not selection_metadata:
         return
     target["selection_metadata"] = dict(selection_metadata)
@@ -62,12 +63,12 @@ def _apply_selection_metadata(target: Dict[str, Any], selection_metadata: Dict[s
 
 
 def record_primary_score_selection(
-    ood_calibration: Dict[str, Any],
+    ood_calibration: dict[str, Any],
     *,
     requested_primary_score_method: str,
     selected_primary_score_method: str,
     selection_source: str,
-    selection_metadata: Dict[str, Any] | None = None,
+    selection_metadata: dict[str, Any] | None = None,
 ) -> None:
     calibration = ood_calibration.get("ood_calibration")
     if not isinstance(calibration, dict):
@@ -81,7 +82,7 @@ def record_primary_score_selection(
 def record_adapter_export_metadata(
     adapter: Any,
     *,
-    ood_calibration: Dict[str, Any],
+    ood_calibration: dict[str, Any],
     calibration_split_name: str,
     calibration_loader_size: int,
     authoritative_split: str,
@@ -92,8 +93,8 @@ def record_adapter_export_metadata(
     selected_primary_score_method: str,
     selection_source: str,
     best_state_restored: bool,
-    selection_metadata: Dict[str, Any] | None = None,
-    dataset_lineage: Dict[str, Any] | None = None,
+    selection_metadata: dict[str, Any] | None = None,
+    dataset_lineage: dict[str, Any] | None = None,
 ) -> None:
     setter = getattr(adapter, "set_export_metadata", None)
     if not callable(setter):
@@ -133,21 +134,21 @@ def build_production_readiness_context(
     *,
     run_id: str,
     crop_name: str,
-    loader_sizes: Dict[str, int],
-    loader_batch_counts: Dict[str, int],
-    split_class_counts: Dict[str, Dict[str, int]],
+    loader_sizes: dict[str, int],
+    loader_batch_counts: dict[str, int],
+    split_class_counts: dict[str, dict[str, int]],
     calibration_split_name: str,
     best_state_restored: bool,
     classification_split: str,
     requested_primary_score_method: str,
     selected_primary_score_method: str,
     selection_source: str,
-    ood_benchmark: Dict[str, Any],
-    selection_metadata: Dict[str, Any] | None = None,
-    ood_method_comparison: Dict[str, Any] | None = None,
-    oe_context: Dict[str, Any] | None = None,
-    classifier_rebalance: Dict[str, Any] | None = None,
-) -> Dict[str, Any]:
+    ood_benchmark: dict[str, Any],
+    selection_metadata: dict[str, Any] | None = None,
+    ood_method_comparison: dict[str, Any] | None = None,
+    oe_context: dict[str, Any] | None = None,
+    classifier_rebalance: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     payload = {
         "run_id": run_id,
         "crop_name": crop_name,
@@ -179,32 +180,32 @@ def build_training_summary_payload(
     part_name: str,
     detected_classes: list[str],
     dataset_key: str,
-    loader_sizes: Dict[str, int],
-    loader_batch_counts: Dict[str, int],
-    split_class_counts: Dict[str, Dict[str, int]],
-    class_balance: Dict[str, Any],
+    loader_sizes: dict[str, int],
+    loader_batch_counts: dict[str, int],
+    split_class_counts: dict[str, dict[str, int]],
+    class_balance: dict[str, Any],
     adapter_dir: str,
     artifact_dir: str,
     created_at: str,
     surface: str,
-    checkpoint_records: list[Dict[str, Any]],
-    ood_calibration: Dict[str, Any],
-    history_payload: Dict[str, Any],
+    checkpoint_records: list[dict[str, Any]],
+    ood_calibration: dict[str, Any],
+    history_payload: dict[str, Any],
     calibration_split_name: str,
     ood_evidence_source: str,
-    ood_benchmark: Dict[str, Any],
-    behavioral_acceptance: Dict[str, Any],
-    production_readiness: Dict[str, Any],
+    ood_benchmark: dict[str, Any],
+    behavioral_acceptance: dict[str, Any],
+    production_readiness: dict[str, Any],
     best_state_restored: bool,
     requested_primary_score_method: str,
     selected_primary_score_method: str,
     primary_score_selection_source: str,
     loss_name: str,
     logitnorm_tau: float,
-    final_metrics: Dict[str, float],
-    primary_score_selection: Dict[str, Any] | None = None,
-    classifier_rebalance: Dict[str, Any] | None = None,
-) -> Dict[str, Any]:
+    final_metrics: dict[str, float],
+    primary_score_selection: dict[str, Any] | None = None,
+    classifier_rebalance: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     payload = {
         "run_id": run_id,
         "crop_name": crop_name,

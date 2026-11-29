@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from aads.shared.json_utils import read_json
 
@@ -18,7 +18,7 @@ def normalize_runtime_crop_name(name: str) -> str:
     return normalized.strip("_")
 
 
-def _read_runtime_manifest(crop_root: Path) -> Dict[str, Any]:
+def _read_runtime_manifest(crop_root: Path) -> dict[str, Any]:
     manifest_path = crop_root / "split_manifest.json"
     if not manifest_path.exists():
         return {}

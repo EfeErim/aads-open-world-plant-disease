@@ -5,7 +5,7 @@ import json
 import logging
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from aads.router.runtime_surface import coerce_bool
 
@@ -40,7 +40,7 @@ __all__ = [
 ]
 
 
-def _resolve_taxonomy_path(taxonomy_path: str) -> Optional[Path]:
+def _resolve_taxonomy_path(taxonomy_path: str) -> Path | None:
     path = Path(taxonomy_path)
     if path.is_absolute():
         return path if path.exists() else None
@@ -56,7 +56,7 @@ def _resolve_taxonomy_path(taxonomy_path: str) -> Optional[Path]:
     return None
 
 
-def deep_merge_dicts(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+def deep_merge_dicts(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """Recursively merge two dictionaries without mutating inputs."""
     merged = copy.deepcopy(base) if isinstance(base, dict) else {}
     if not isinstance(override, dict):
@@ -70,7 +70,7 @@ def deep_merge_dicts(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str
     return merged
 
 
-def default_policy_graph() -> Dict[str, Dict[str, Any]]:
+def default_policy_graph() -> dict[str, dict[str, Any]]:
     """Return default policy stage graph for router execution gates."""
     return {
         "roi_filter": {"enabled": True},
@@ -83,7 +83,7 @@ def default_policy_graph() -> Dict[str, Dict[str, Any]]:
     }
 
 
-def build_policy_graph(vlm_config: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+def build_policy_graph(vlm_config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Build effective policy graph from defaults and config overrides."""
     configured_policy = vlm_config.get("policy_graph", {})
     if not isinstance(configured_policy, dict):
@@ -91,7 +91,7 @@ def build_policy_graph(vlm_config: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     return deep_merge_dicts(default_policy_graph(), configured_policy)
 
 
-def resolve_requested_profile(vlm_config: Dict[str, Any]) -> Optional[str]:
+def resolve_requested_profile(vlm_config: dict[str, Any]) -> str | None:
     """Resolve active runtime profile from env override or config."""
     env_profile = str(os.getenv("AADS_ULORA_VLM_PROFILE", "")).strip()
     if env_profile:
@@ -104,13 +104,13 @@ def resolve_requested_profile(vlm_config: Dict[str, Any]) -> Optional[str]:
 
 
 def apply_runtime_profile(
-    base_vlm_config: Dict[str, Any],
-    profile_name: Optional[str],
+    base_vlm_config: dict[str, Any],
+    profile_name: str | None,
     suppress_warning: bool = False,
-) -> Tuple[Dict[str, Any], Optional[str], bool]:
+) -> tuple[dict[str, Any], str | None, bool]:
     """Apply named profile overlay and return (config, active_profile, changed)."""
     vlm_config = copy.deepcopy(base_vlm_config)
-    active_profile: Optional[str] = None
+    active_profile: str | None = None
 
     if not profile_name:
         return vlm_config, active_profile, False
@@ -133,7 +133,7 @@ def apply_runtime_profile(
 
 
 def policy_value(
-    policy_graph: Dict[str, Dict[str, Any]], vlm_config: Dict[str, Any], stage: str, key: str, default: Any
+    policy_graph: dict[str, dict[str, Any]], vlm_config: dict[str, Any], stage: str, key: str, default: Any
 ) -> Any:
     """Read policy value with stage override precedence and config fallback."""
     stage_cfg = policy_graph.get(stage, {})
@@ -142,7 +142,7 @@ def policy_value(
     return vlm_config.get(key, default)
 
 
-def policy_enabled(policy_graph: Dict[str, Dict[str, Any]], stage: str, default: bool = True) -> bool:
+def policy_enabled(policy_graph: dict[str, dict[str, Any]], stage: str, default: bool = True) -> bool:
     """Return effective enabled flag for a policy stage."""
     stage_cfg = policy_graph.get(stage, {})
     if not isinstance(stage_cfg, dict):
@@ -150,7 +150,7 @@ def policy_enabled(policy_graph: Dict[str, Dict[str, Any]], stage: str, default:
     return coerce_bool(stage_cfg.get("enabled", default), default=default)
 
 
-def load_taxonomy(taxonomy_path: str) -> Tuple[List[str], List[str]]:
+def load_taxonomy(taxonomy_path: str) -> tuple[list[str], list[str]]:
     """Load crop/part labels from taxonomy file."""
     path = _resolve_taxonomy_path(taxonomy_path)
     if path is None:
@@ -181,7 +181,7 @@ def load_taxonomy(taxonomy_path: str) -> Tuple[List[str], List[str]]:
     return all_crops, parts
 
 
-def load_crop_part_compatibility(taxonomy_path: str) -> Dict[str, List[str]]:
+def load_crop_part_compatibility(taxonomy_path: str) -> dict[str, list[str]]:
     """Load normalized crop->compatible-parts mapping from taxonomy file."""
     path = _resolve_taxonomy_path(taxonomy_path)
     if path is None:
@@ -194,7 +194,7 @@ def load_crop_part_compatibility(taxonomy_path: str) -> Dict[str, List[str]]:
     if not isinstance(compatibility, dict):
         return {}
 
-    normalized: Dict[str, List[str]] = {}
+    normalized: dict[str, list[str]] = {}
     for crop_name, parts in compatibility.items():
         if not isinstance(parts, list):
             continue

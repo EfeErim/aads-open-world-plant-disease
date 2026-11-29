@@ -6,14 +6,15 @@ import copy
 import json
 import math
 import random
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple, cast
+from typing import Any, cast
 
 import numpy as np
 
 from aads.shared.coercion import optional_float, utc_now_iso
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 
 PARETO_FRONTIERS_SCHEMA = "v1_training_pareto_frontiers"
 BAYESIAN_RECOMMENDATIONS_SCHEMA = "v1_training_bayesian_recommendations"
@@ -105,11 +106,11 @@ DEFAULT_SEARCH_SPACE = _build_default_search_space_payload()
 class SearchDimension:
     name: str
     kind: str
-    low: Optional[float] = None
-    high: Optional[float] = None
-    step: Optional[int] = None
+    low: float | None = None
+    high: float | None = None
+    step: int | None = None
     scale: str = "linear"
-    values: Tuple[Any, ...] = ()
+    values: tuple[Any, ...] = ()
 
     def sample(self, rng: random.Random) -> Any:
         if self.kind == "float":
@@ -134,7 +135,7 @@ class SearchDimension:
             return copy.deepcopy(rng.choice(self.values))
         raise ValueError(f"Unsupported search dimension type: {self.kind}")
 
-    def encode(self, value: Any) -> Optional[List[float]]:
+    def encode(self, value: Any) -> list[float] | None:
         if self.kind == "float":
             raw = optional_float(value)
             if raw is None or self.low is None or self.high is None:
@@ -173,7 +174,7 @@ class SearchDimension:
 
 def resolve_search_space(
     search_space_payload: Mapping[str, Any] | Sequence[Mapping[str, Any]] | None = None,
-) -> List[SearchDimension]:
+) -> list[SearchDimension]:
     if search_space_payload is None:
         payload = dict(DEFAULT_SEARCH_SPACE)
     elif isinstance(search_space_payload, Mapping):
@@ -185,7 +186,7 @@ def resolve_search_space(
     if not isinstance(raw_parameters, list) or not raw_parameters:
         raise ValueError("Search space must define a non-empty 'parameters' list.")
 
-    dimensions: List[SearchDimension] = []
+    dimensions: list[SearchDimension] = []
     for raw_dimension in raw_parameters:
         if not isinstance(raw_dimension, Mapping):
             raise ValueError("Each search-space parameter must be an object.")
@@ -217,7 +218,7 @@ def resolve_search_space(
 
 
 def build_search_space_payload(dimensions: Sequence[SearchDimension]) -> JsonDict:
-    parameters: List[JsonDict] = []
+    parameters: list[JsonDict] = []
     for dimension in dimensions:
         payload: JsonDict = {"name": dimension.name, "type": dimension.kind}
         if dimension.kind == "categorical":
@@ -233,8 +234,8 @@ def build_search_space_payload(dimensions: Sequence[SearchDimension]) -> JsonDic
     return {"schema_version": SEARCH_SPACE_SCHEMA, "parameters": parameters}
 
 
-def group_trials_by_cohort(trials: Iterable[Mapping[str, Any]]) -> Dict[str, List[JsonDict]]:
-    grouped: Dict[str, List[JsonDict]] = {}
+def group_trials_by_cohort(trials: Iterable[Mapping[str, Any]]) -> dict[str, list[JsonDict]]:
+    grouped: dict[str, list[JsonDict]] = {}
     for trial in trials:
         payload = dict(trial)
         cohort_key = str(payload.get("comparability", {}).get("cohort_key", "") or "")
@@ -263,8 +264,8 @@ def select_trials_for_cohort(
     part_name: str | None = None,
     backbone_model_name: str | None = None,
     engine: str | None = None,
-) -> List[JsonDict]:
-    selected: List[JsonDict] = []
+) -> list[JsonDict]:
+    selected: list[JsonDict] = []
     for trial in trials:
         payload = dict(trial)
         comparability = dict(payload.get("comparability", {})) if isinstance(payload.get("comparability"), Mapping) else {}
@@ -295,7 +296,7 @@ def select_trials_for_cohort(
 def resolve_single_cohort(
     trials: Iterable[Mapping[str, Any]],
     **filters: Any,
-) -> tuple[str, List[JsonDict]]:
+) -> tuple[str, list[JsonDict]]:
     selected = select_trials_for_cohort(trials, **filters)
     grouped = group_trials_by_cohort(selected)
     if not grouped:
@@ -331,13 +332,13 @@ def _collect_trial_objective_values(
     objective_names: Sequence[str],
     *,
     require_readiness_passed: bool,
-) -> tuple[Optional[JsonDict], Optional[str]]:
+) -> tuple[JsonDict | None, str | None]:
     status = dict(trial.get("status", {})) if isinstance(trial.get("status"), Mapping) else {}
     if require_readiness_passed and status.get("readiness_passed") is not True:
         return None, "readiness_not_passed"
     objectives_payload = dict(trial.get("objectives", {})) if isinstance(trial.get("objectives"), Mapping) else {}
     resolved: JsonDict = {}
-    missing: List[str] = []
+    missing: list[str] = []
     for name in objective_names:
         value = optional_float(objectives_payload.get(name))
         if value is None:
@@ -377,14 +378,14 @@ def build_pareto_frontiers(
     require_readiness_passed: bool = False,
 ) -> JsonDict:
     grouped = group_trials_by_cohort(trials)
-    cohorts: List[JsonDict] = []
+    cohorts: list[JsonDict] = []
     for cohort_key, cohort_trials in sorted(grouped.items(), key=lambda item: item[0]):
         directions = {
             objective_name: _objective_direction(cohort_trials[0], objective_name, "maximize")
             for objective_name in objective_names
         }
-        eligible: List[Tuple[JsonDict, JsonDict]] = []
-        excluded: List[JsonDict] = []
+        eligible: list[tuple[JsonDict, JsonDict]] = []
+        excluded: list[JsonDict] = []
         for trial in cohort_trials:
             values, reason = _collect_trial_objective_values(
                 trial,
@@ -402,7 +403,7 @@ def build_pareto_frontiers(
                 continue
             eligible.append((dict(trial), values))
 
-        frontier_runs: List[JsonDict] = []
+        frontier_runs: list[JsonDict] = []
         for index, (trial, values) in enumerate(eligible):
             dominated = False
             for other_index, (_other_trial, other_values) in enumerate(eligible):
@@ -456,8 +457,8 @@ def build_pareto_frontiers(
     }
 
 
-def _encode_parameters(parameters: Mapping[str, Any], dimensions: Sequence[SearchDimension]) -> Optional[np.ndarray]:
-    encoded: List[float] = []
+def _encode_parameters(parameters: Mapping[str, Any], dimensions: Sequence[SearchDimension]) -> np.ndarray | None:
+    encoded: list[float] = []
     for dimension in dimensions:
         if dimension.name in parameters:
             raw_value = parameters.get(dimension.name)
@@ -485,18 +486,18 @@ def _search_space_signature(parameters: Mapping[str, Any], dimensions: Sequence[
 
 
 def _normalize_objective_matrix(
-    observed: Sequence[Tuple[JsonDict, JsonDict]],
+    observed: Sequence[tuple[JsonDict, JsonDict]],
     objective_names: Sequence[str],
     directions: Mapping[str, str],
     weights: Mapping[str, float],
-) -> Tuple[List[float], List[JsonDict]]:
+) -> tuple[list[float], list[JsonDict]]:
     ranges: JsonDict = {}
     for objective_name in objective_names:
         values = [float(objectives[objective_name]) for _trial, objectives in observed]
         ranges[objective_name] = {"min": min(values), "max": max(values)}
 
-    normalized_rows: List[JsonDict] = []
-    scores: List[float] = []
+    normalized_rows: list[JsonDict] = []
+    scores: list[float] = []
     for _trial, objectives in observed:
         normalized: JsonDict = {}
         score = 0.0
@@ -590,7 +591,7 @@ def _generate_anchor_neighbors(
     anchor_parameters: Mapping[str, Any],
     observed_signatures: set[str],
     max_candidates: int,
-) -> List[JsonDict]:
+) -> list[JsonDict]:
     if not dimensions or max_candidates <= 0:
         return []
 
@@ -602,7 +603,7 @@ def _generate_anchor_neighbors(
         anchor[dimension.name] = copy.deepcopy(value)
     seen = set(observed_signatures)
     seen.add(_parameter_signature(anchor))
-    generated: List[JsonDict] = []
+    generated: list[JsonDict] = []
 
     def _try_add(candidate: Mapping[str, Any]) -> None:
         if len(generated) >= max_candidates:
@@ -694,9 +695,9 @@ def _sample_candidate_pool(
     proposal_count: int,
     candidate_pool_size: int,
     sequence_offset: int = 0,
-) -> List[JsonDict]:
+) -> list[JsonDict]:
     required = max(candidate_pool_size, proposal_count * 16)
-    sampled: List[JsonDict] = []
+    sampled: list[JsonDict] = []
     seen = set(observed_signatures)
     bases = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31]
     attempts = 0
@@ -732,14 +733,14 @@ def build_bayesian_recommendations(
     dimensions = resolve_search_space(search_space_payload)
     search_space = build_search_space_payload(dimensions)
     weights = _normalize_weights(objective_names, objective_weights)
-    cohorts: List[JsonDict] = []
+    cohorts: list[JsonDict] = []
     for cohort_key, cohort_trials in sorted(grouped.items(), key=lambda item: item[0]):
         directions = {
             objective_name: _objective_direction(cohort_trials[0], objective_name, "maximize")
             for objective_name in objective_names
         }
-        observed_trials: List[Tuple[JsonDict, JsonDict]] = []
-        excluded: List[JsonDict] = []
+        observed_trials: list[tuple[JsonDict, JsonDict]] = []
+        excluded: list[JsonDict] = []
         for trial in cohort_trials:
             objectives, reason = _collect_trial_objective_values(
                 trial,
@@ -766,8 +767,8 @@ def build_bayesian_recommendations(
         strategy = "heuristic_space_filling_bootstrap"
         best_run_id = ""
         best_score = None
-        anchor_parameters: Optional[JsonDict] = None
-        proposals: List[JsonDict] = []
+        anchor_parameters: JsonDict | None = None
+        proposals: list[JsonDict] = []
         if dimensions:
             scores, normalized_rows = (
                 _normalize_objective_matrix(observed_trials, objective_names, directions, weights)
@@ -802,7 +803,7 @@ def build_bayesian_recommendations(
             if neighbor_candidates:
                 strategy = "heuristic_neighborhood_bootstrap"
             # Build X as a stacked ndarray of encoded observed parameters, filtering out any None encodings.
-            encoded_observed: List[np.ndarray] = []
+            encoded_observed: list[np.ndarray] = []
             for parameters in observed_parameters:
                 enc = _encode_parameters(parameters, dimensions)
                 if enc is not None:
@@ -816,7 +817,7 @@ def build_bayesian_recommendations(
                 candidate_pool_size=candidate_pool_size,
                 sequence_offset=int(random_seed) + sum(ord(ch) for ch in cohort_key),
             )
-            encoded_candidates: List[np.ndarray] = []
+            encoded_candidates: list[np.ndarray] = []
             for candidate in candidates:
                 enc = _encode_parameters(candidate, dimensions)
                 if enc is not None:
@@ -824,7 +825,7 @@ def build_bayesian_recommendations(
             model = None
             if len(observed_trials) >= 3 and X.size > 0 and y.size > 0 and encoded_candidates:
                 model = _fit_gaussian_process(X, y)
-            ranked_candidates: List[Tuple[JsonDict, float, Optional[float], float]] = []
+            ranked_candidates: list[tuple[JsonDict, float, float | None, float]] = []
             if model is not None and encoded_candidates:
                 strategy = "gaussian_process_expected_improvement"
                 stacked_candidates = np.vstack(encoded_candidates)

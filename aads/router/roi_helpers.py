@@ -2,14 +2,14 @@
 """ROI/image utility helpers for VLM router."""
 
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import numpy as np
 import torch
 from PIL import Image
 
-BoundingBox = List[float]
-Detection = Dict[str, Any]
+BoundingBox = list[float]
+Detection = dict[str, Any]
 
 __all__ = [
     'tensor_to_pil',
@@ -67,7 +67,7 @@ def _pil_from_tensor_image(tensor: torch.Tensor) -> Image.Image:
     return Image.fromarray(uint8_img)
 
 
-def _tensor_image_size(tensor: torch.Tensor) -> Tuple[int, int, int]:
+def _tensor_image_size(tensor: torch.Tensor) -> tuple[int, int, int]:
     channels, height, width = tensor.shape
     return int(channels), int(height), int(width)
 
@@ -94,7 +94,7 @@ def tensor_to_pil(image_tensor: torch.Tensor) -> Image.Image:
     return _pil_from_tensor_image(_prepare_tensor_image(image_tensor))
 
 
-def coerce_image_input(image_input: Any) -> Tuple[Image.Image, Tuple[int, int, int]]:
+def coerce_image_input(image_input: Any) -> tuple[Image.Image, tuple[int, int, int]]:
     """Normalize supported image input into RGB PIL image and size tuple."""
     if isinstance(image_input, torch.Tensor):
         tensor = _prepare_tensor_image(image_input)
@@ -120,7 +120,7 @@ def coerce_image_input(image_input: Any) -> Tuple[Image.Image, Tuple[int, int, i
     )
 
 
-def extract_roi(image: Image.Image, bbox: Optional[BoundingBox], pad_ratio: float = 0.08) -> Image.Image:
+def extract_roi(image: Image.Image, bbox: BoundingBox | None, pad_ratio: float = 0.08) -> Image.Image:
     """Extract padded ROI from bbox; return original image for invalid boxes."""
     if bbox is None or len(bbox) != 4:
         return image
@@ -144,7 +144,7 @@ def extract_roi(image: Image.Image, bbox: Optional[BoundingBox], pad_ratio: floa
     return image.crop((left, top, right, bottom))
 
 
-def sanitize_bbox(bbox: Optional[BoundingBox], image_width: int, image_height: int) -> Optional[BoundingBox]:
+def sanitize_bbox(bbox: BoundingBox | None, image_width: int, image_height: int) -> BoundingBox | None:
     """Clamp bbox to image bounds and return None when invalid."""
     if bbox is None or len(bbox) != 4:
         return None
@@ -165,7 +165,7 @@ def sanitize_bbox(bbox: Optional[BoundingBox], image_width: int, image_height: i
     return [x1, y1, x2, y2]
 
 
-def bbox_area_ratio(bbox: Optional[BoundingBox], image_width: int, image_height: int) -> float:
+def bbox_area_ratio(bbox: BoundingBox | None, image_width: int, image_height: int) -> float:
     """Compute bbox area divided by full image area."""
     if bbox is None or image_width <= 0 or image_height <= 0:
         return 0.0
@@ -180,7 +180,7 @@ def bbox_area_ratio(bbox: Optional[BoundingBox], image_width: int, image_height:
     return (box_w * box_h) / image_area
 
 
-def bbox_iou(box_a: Optional[BoundingBox], box_b: Optional[BoundingBox]) -> float:
+def bbox_iou(box_a: BoundingBox | None, box_b: BoundingBox | None) -> float:
     """Compute IoU overlap for two xyxy bounding boxes."""
     if box_a is None or box_b is None or len(box_a) != 4 or len(box_b) != 4:
         return 0.0
@@ -209,15 +209,15 @@ def bbox_iou(box_a: Optional[BoundingBox], box_b: Optional[BoundingBox]) -> floa
 
 
 def suppress_overlapping_detections(
-    detections: List[Detection],
+    detections: list[Detection],
     iou_threshold: float = 0.75,
     same_crop_only: bool = True,
-) -> List[Detection]:
+) -> list[Detection]:
     """Greedily drop overlapping detections, optionally crop-scoped."""
     if not detections:
         return []
 
-    kept: List[Detection] = []
+    kept: list[Detection] = []
     for candidate in detections:
         candidate_bbox = candidate.get('bbox')
         candidate_crop = str(candidate.get('crop', '')).strip().lower()
@@ -240,17 +240,17 @@ def suppress_overlapping_detections(
     return kept
 
 
-def select_best_detection(detections: List[Detection]) -> Optional[Detection]:
+def select_best_detection(detections: list[Detection]) -> Detection | None:
     """Select highest-score detection from list, else None."""
     if not detections:
         return None
     return max(detections, key=lambda detection: float(detection.get('score', 0.0)))
 
 
-def unique_nonempty(values: List[Optional[str]]) -> List[str]:
+def unique_nonempty(values: list[str | None]) -> list[str]:
     """Return order-preserving, case-insensitive unique non-empty strings."""
     seen = set()
-    result: List[str] = []
+    result: list[str] = []
     for value in values:
         if not isinstance(value, str):
             continue

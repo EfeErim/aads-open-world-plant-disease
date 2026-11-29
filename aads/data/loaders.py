@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import random
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, List, TypedDict
+from typing import Any, TypedDict
 
 import numpy as np
 import torch
@@ -29,7 +30,7 @@ class SamplerRuntime(TypedDict):
     decision_reason: str
     imbalance_ratio: float
     imbalance_ratio_threshold: float
-    class_counts: Dict[str, int]
+    class_counts: dict[str, int]
 
 
 def seed_worker_factory(base_seed: int) -> Any:
@@ -42,7 +43,7 @@ def seed_worker_factory(base_seed: int) -> Any:
     return _seed_worker
 
 
-def dict_collate_fn(batch: List[tuple[torch.Tensor, int]]) -> Dict[str, torch.Tensor]:
+def dict_collate_fn(batch: list[tuple[torch.Tensor, int]]) -> dict[str, torch.Tensor]:
     if not batch:
         return {"images": torch.empty(0), "labels": torch.empty(0, dtype=torch.long)}
     images, labels = zip(*batch)
@@ -65,7 +66,7 @@ def build_weighted_sampler(dataset: CropDataset, seed: int) -> WeightedRandomSam
     )
 
 
-def _dataset_class_count_map(dataset: CropDataset) -> Dict[str, int]:
+def _dataset_class_count_map(dataset: CropDataset) -> dict[str, int]:
     classes = [str(name) for name in getattr(dataset, "classes", [])]
     label_counts = Counter(int(label) for label in getattr(dataset, "labels", []) if int(label) >= 0)
     if classes:
@@ -115,7 +116,7 @@ def resolve_train_sampler(
 def create_training_loaders(
     data_dir: str,
     crop: str,
-    class_names: List[str] | None = None,
+    class_names: list[str] | None = None,
     batch_size: int = 32,
     num_workers: int = 4,
     use_cache: bool = True,
@@ -143,12 +144,12 @@ def create_training_loaders(
     real_ood_enforce_oe_disjoint: bool = True,
     *,
     dataset_cls: type[CropDataset] = CropDataset,
-    infer_classes_fn: Callable[[str, str], List[str]] = infer_crop_classes_from_layout,
-    collate_fn: Callable[[List[tuple[torch.Tensor, int]]], Dict[str, torch.Tensor]] = dict_collate_fn,
+    infer_classes_fn: Callable[[str, str], list[str]] = infer_crop_classes_from_layout,
+    collate_fn: Callable[[list[tuple[torch.Tensor, int]]], dict[str, torch.Tensor]] = dict_collate_fn,
     sampler_builder: Callable[[CropDataset, int], WeightedRandomSampler] = build_weighted_sampler,
     worker_seed_factory: Callable[[int], Any] = seed_worker_factory,
     **dataloader_kwargs: Any,
-) -> Dict[str, DataLoader]:
+) -> dict[str, DataLoader]:
     sampler_name = str(sampler).strip().lower()
     if sampler_name not in VALID_SAMPLERS:
         raise ValueError(f"Unsupported sampler: {sampler}")
@@ -158,7 +159,7 @@ def create_training_loaders(
     if inferred_classes and class_names is not None and set(resolved_classes) != set(inferred_classes):
         missing = sorted(set(inferred_classes) - set(resolved_classes))
         extra = sorted(set(resolved_classes) - set(inferred_classes))
-        details: List[str] = []
+        details: list[str] = []
         if missing:
             details.append(f"missing from override: {', '.join(missing)}")
         if extra:
@@ -169,7 +170,7 @@ def create_training_loaders(
     persistent_workers = bool(dataloader_kwargs.pop("persistent_workers", num_workers > 0))
     prefetch_factor = dataloader_kwargs.pop("prefetch_factor", None)
 
-    loaders: Dict[str, DataLoader] = {}
+    loaders: dict[str, DataLoader] = {}
     worker_init_fn = worker_seed_factory(int(seed))
     for split in ("train", "val", "test"):
         split_seed_offset = 0 if split == "train" else 10 if split == "val" else 20
@@ -255,7 +256,7 @@ def create_training_loaders(
     def _build_ood_loader(
         *,
         source_root: Path,
-        split_paths: List[Path] | None = None,
+        split_paths: list[Path] | None = None,
         split_name: str = "ood",
         seed_offset: int = 30,
     ) -> DataLoader:
@@ -282,9 +283,9 @@ def create_training_loaders(
         )
         if split_paths is not None:
             allowed = {str(path.resolve(strict=False)) for path in split_paths}
-            selected_paths: List[Path] = []
-            selected_labels: List[int] = []
-            selected_types: List[str] = []
+            selected_paths: list[Path] = []
+            selected_labels: list[int] = []
+            selected_types: list[str] = []
             sample_types = list(getattr(ood_dataset, "ood_sample_types", []))
             for index, image_path in enumerate(list(getattr(ood_dataset, "image_paths", []))):
                 if str(Path(image_path).resolve(strict=False)) not in allowed:

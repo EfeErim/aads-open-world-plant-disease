@@ -1,21 +1,21 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Sized
+from collections.abc import Callable, Iterable, Sized
 from datetime import datetime
-from typing import Any, Callable, Dict, Iterable, List, Optional, cast
+from typing import Any, cast
 
 import torch
 
 from aads.training.types import TrainBatchStats, TrainingHistory, TrainingProgressState, ValidationReport
 from aads.training.validation import evaluate_model
 
-EmitFn = Callable[[str, Dict[str, Any]], None]
+EmitFn = Callable[[str, dict[str, Any]], None]
 
 _MIN_MODE_METRICS = {"val_loss", "generalization_gap", "epoch_loss", "train_loss"}
 
 
-def batch_advisory(loss: float, grad_norm: float, loss_window: List[float]) -> Dict[str, str]:
+def batch_advisory(loss: float, grad_norm: float, loss_window: list[float]) -> dict[str, str]:
     advisory = ""
     severity = "info"
     if not torch.isfinite(torch.tensor(loss)).item():
@@ -63,7 +63,7 @@ def metric_mode(metric_name: str) -> str:
     return "min" if str(metric_name) in _MIN_MODE_METRICS else "max"
 
 
-def metric_value(metric_name: str, *, epoch_loss: float, report: Optional[ValidationReport]) -> Optional[float]:
+def metric_value(metric_name: str, *, epoch_loss: float, report: ValidationReport | None) -> float | None:
     if metric_name in {"epoch_loss", "train_loss"}:
         return float(epoch_loss)
     if report is None:
@@ -76,7 +76,7 @@ def metric_value(metric_name: str, *, epoch_loss: float, report: Optional[Valida
     return None
 
 
-def metric_improved(*, current: float, best: Optional[float], mode: str, min_delta: float = 0.0) -> bool:
+def metric_improved(*, current: float, best: float | None, mode: str, min_delta: float = 0.0) -> bool:
     if best is None:
         return True
     if mode == "min":
@@ -87,12 +87,12 @@ def metric_improved(*, current: float, best: Optional[float], mode: str, min_del
 def build_checkpoint_request_payload(
     *,
     reason: str,
-    payload: Dict[str, Any],
+    payload: dict[str, Any],
     global_step: int,
     elapsed_sec: float,
     history: TrainingHistory,
-    best_metric_state: Dict[str, Any],
-) -> Dict[str, Any]:
+    best_metric_state: dict[str, Any],
+) -> dict[str, Any]:
     return {
         "reason": str(reason),
         "mark_best": bool(payload.get("mark_best", False)),
@@ -110,12 +110,12 @@ def update_best_metric_state(
     *,
     trainer: Any,
     history: TrainingHistory,
-    best_metric_state: Dict[str, Any],
+    best_metric_state: dict[str, Any],
     epoch_idx: int,
     epoch_loss: float,
-    validation_report: Optional[ValidationReport],
+    validation_report: ValidationReport | None,
     emit_fn: EmitFn,
-) -> tuple[Dict[str, Any], Dict[str, Any]]:
+) -> tuple[dict[str, Any], dict[str, Any]]:
     metric_name = str(getattr(trainer.config, "evaluation_best_metric", "val_loss"))
     current_mode = metric_mode(metric_name)
     current_value = metric_value(metric_name, epoch_loss=epoch_loss, report=validation_report)
@@ -164,10 +164,10 @@ def update_best_metric_state(
 def should_early_stop(
     *,
     trainer: Any,
-    best_metric_state: Dict[str, Any],
+    best_metric_state: dict[str, Any],
     epoch_loss: float,
-    validation_report: Optional[ValidationReport],
-) -> tuple[Dict[str, Any], bool]:
+    validation_report: ValidationReport | None,
+) -> tuple[dict[str, Any], bool]:
     if not bool(getattr(trainer.config, "early_stopping_enabled", False)):
         return dict(best_metric_state), False
 
@@ -200,7 +200,7 @@ def should_early_stop(
 
     return next_state, current_bad_epochs > patience
 
-Observer = Callable[[Dict[str, Any]], None]
+Observer = Callable[[dict[str, Any]], None]
 StopPolicy = Callable[[], bool]
 
 
@@ -210,13 +210,13 @@ class ContinualTrainingSession:
     def __init__(
         self,
         trainer: Any,
-        train_loader: Iterable[Dict[str, torch.Tensor]],
+        train_loader: Iterable[dict[str, torch.Tensor]],
         num_epochs: int,
         *,
-        val_loader: Optional[Iterable[Dict[str, torch.Tensor]]] = None,
-        observers: Optional[List[Observer]] = None,
-        stop_policy: Optional[StopPolicy] = None,
-        resume_state: Optional[Dict[str, Any]] = None,
+        val_loader: Iterable[dict[str, torch.Tensor]] | None = None,
+        observers: list[Observer] | None = None,
+        stop_policy: StopPolicy | None = None,
+        resume_state: dict[str, Any] | None = None,
         run_id: str = "",
         checkpoint_every_n_steps: int = 0,
         checkpoint_on_exception: bool = False,
@@ -250,9 +250,9 @@ class ContinualTrainingSession:
         set_loader = getattr(self.trainer, "set_preferred_ood_calibration_loader", None)
         if callable(set_loader):
             set_loader(preferred_loader)
-        self._best_model_state: Optional[Dict[str, Any]] = None
+        self._best_model_state: dict[str, Any] | None = None
 
-    def _emit(self, event_type: str, payload: Dict[str, Any]) -> None:
+    def _emit(self, event_type: str, payload: dict[str, Any]) -> None:
         event = {
             "event_type": str(event_type),
             "run_id": self.run_id,
@@ -261,7 +261,7 @@ class ContinualTrainingSession:
         for observer in self.observers:
             observer(event)
 
-    def snapshot_state(self) -> Dict[str, Any]:
+    def snapshot_state(self) -> dict[str, Any]:
         return {
             "schema_version": "v6_training_session",
             "created_at": datetime.utcnow().isoformat() + "Z",
@@ -271,7 +271,7 @@ class ContinualTrainingSession:
             "best_metric_state": dict(self.best_metric_state),
         }
 
-    def _emit_checkpoint_request(self, *, reason: str, payload: Dict[str, Any]) -> None:
+    def _emit_checkpoint_request(self, *, reason: str, payload: dict[str, Any]) -> None:
         checkpoint_payload = build_checkpoint_request_payload(
             reason=reason,
             payload=payload,
@@ -288,7 +288,7 @@ class ContinualTrainingSession:
             "classifier": getattr(self.trainer, "classifier", None),
             "fusion": getattr(self.trainer, "fusion", None),
         }
-        snapshot: Dict[str, Any] = {}
+        snapshot: dict[str, Any] = {}
         for name, module in modules.items():
             if module is None:
                 continue
@@ -343,7 +343,7 @@ class ContinualTrainingSession:
             return completed_epoch_1based, 0
         return max(0, completed_epoch_1based - 1), completed_batch
 
-    def _flush_pending_batch_state(self, stats: Optional[TrainBatchStats] = None) -> bool:
+    def _flush_pending_batch_state(self, stats: TrainBatchStats | None = None) -> bool:
         has_pending = getattr(self.trainer, "has_pending_gradients", None)
         if not callable(has_pending) or not bool(has_pending()):
             return False
@@ -365,7 +365,7 @@ class ContinualTrainingSession:
         total_batches = len(self.train_loader) if isinstance(self.train_loader, Sized) else 0
         start_epoch, resume_batch = self._resolve_resume_position(total_batches)
         self.history.resume_start_epoch = start_epoch
-        batch_loss_window: List[float] = []
+        batch_loss_window: list[float] = []
         train_started_at = time.perf_counter() - max(0.0, self._elapsed_before_resume)
 
         if hasattr(self.trainer, "configure_training_plan"):
@@ -386,7 +386,7 @@ class ContinualTrainingSession:
             for epoch_idx in range(start_epoch, self.num_epochs):
                 self._seed_loader_for_epoch(self.train_loader, epoch_idx)
                 self.trainer.set_train_mode()
-                losses: List[float] = []
+                losses: list[float] = []
                 for batch_idx, batch in enumerate(self.train_loader):
                     if epoch_idx == start_epoch and batch_idx < resume_batch:
                         continue
@@ -445,8 +445,8 @@ class ContinualTrainingSession:
                 epoch_loss = float(sum(losses) / max(1, len(losses)))
                 self.history.train_loss.append(epoch_loss)
                 self.trainer.current_epoch = int(epoch_idx + 1)
-                validation_report: Optional[ValidationReport] = None
-                epoch_payload: Dict[str, Any] = {
+                validation_report: ValidationReport | None = None
+                epoch_payload: dict[str, Any] = {
                     "epoch_done": int(epoch_idx + 1),
                     "epoch_loss": epoch_loss,
                     "global_step": int(global_step),
@@ -468,7 +468,7 @@ class ContinualTrainingSession:
                 epoch_payload["validation_skipped"] = not should_validate
                 if should_validate:
                     validation_report = evaluate_model(
-                        self.trainer, cast(Iterable[Dict[str, torch.Tensor]], self.val_loader)
+                        self.trainer, cast(Iterable[dict[str, torch.Tensor]], self.val_loader)
                     )
                     if validation_report is not None:
                         decorated = decorate_validation(validation_report, epoch_loss)

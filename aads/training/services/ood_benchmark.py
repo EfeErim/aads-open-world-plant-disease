@@ -8,9 +8,10 @@ import logging
 import time
 import traceback
 from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, cast
+from typing import Any, cast
 
 import torch
 from torch.utils.data import DataLoader, Dataset, RandomSampler, WeightedRandomSampler
@@ -48,11 +49,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class _BenchmarkRunPreparation:
-    resolved_classes: List[str]
-    target_values: Dict[str, Any]
+    resolved_classes: list[str]
+    target_values: dict[str, Any]
     artifact_root: Path
-    base_context: Dict[str, Any]
-    resumable_folds: Dict[str, Dict[str, Any]]
+    base_context: dict[str, Any]
+    resumable_folds: dict[str, dict[str, Any]]
     train_loader: Any
     calibration_loader: Any
     eval_loader: Any
@@ -67,11 +68,11 @@ class _BenchmarkDatasetStage:
     train_dataset: Dataset
     calibration_dataset: Dataset
     eval_dataset: Dataset
-    class_to_idx: Dict[str, int]
-    train_labels: List[int]
-    calibration_labels: List[int]
-    eval_labels: List[int]
-    dataset_fingerprints: Dict[str, Any]
+    class_to_idx: dict[str, int]
+    train_labels: list[int]
+    calibration_labels: list[int]
+    eval_labels: list[int]
+    dataset_fingerprints: dict[str, Any]
 
 
 
@@ -92,11 +93,11 @@ def _loader_size(loader: Any) -> int:
         raise RuntimeError("Failed to resolve loader length for OOD benchmark loader.") from exc
 
 
-def _dataset_labels(dataset: Any) -> List[int]:
+def _dataset_labels(dataset: Any) -> list[int]:
     labels = getattr(dataset, "labels", None)
     if isinstance(labels, list):
         return [int(label) for label in labels]
-    resolved: List[int] = []
+    resolved: list[int] = []
     for index in range(len(dataset)):
         sample = dataset[index]
         if not isinstance(sample, tuple) or len(sample) < 2:
@@ -112,8 +113,8 @@ class FilteredLabelDataset(Dataset):
         indices: Sequence[int],
         *,
         classes: Sequence[str],
-        label_map: Optional[Dict[int, int]] = None,
-        constant_label: Optional[int] = None,
+        label_map: dict[int, int] | None = None,
+        constant_label: int | None = None,
     ) -> None:
         self.base_dataset = base_dataset
         self.indices = [int(index) for index in indices]
@@ -169,7 +170,7 @@ def _clone_loader(source_loader: DataLoader, dataset: Dataset, *, training_like:
     elif training_like and isinstance(source_sampler, RandomSampler):
         shuffle = True
 
-    kwargs: Dict[str, Any] = {
+    kwargs: dict[str, Any] = {
         "batch_size": batch_size,
         "shuffle": shuffle if sampler is None else False,
         "sampler": sampler,
@@ -192,13 +193,13 @@ def _clone_loader(source_loader: DataLoader, dataset: Dataset, *, training_like:
     return cloned
 
 
-def _mean(values: Sequence[float]) -> Optional[float]:
+def _mean(values: Sequence[float]) -> float | None:
     if not values:
         return None
     return float(sum(values) / float(len(values)))
 
 
-def _std(values: Sequence[float]) -> Optional[float]:
+def _std(values: Sequence[float]) -> float | None:
     if not values:
         return None
     if len(values) == 1:
@@ -209,7 +210,7 @@ def _std(values: Sequence[float]) -> Optional[float]:
     return float(variance ** 0.5)
 
 
-def _select_eval_loader(loaders: Dict[str, Any], *, calibration_split_name: str) -> tuple[str, Any]:
+def _select_eval_loader(loaders: dict[str, Any], *, calibration_split_name: str) -> tuple[str, Any]:
     test_loader = loaders.get("test")
     if test_loader is not None and _loader_size(test_loader) > 0:
         return "test", test_loader
@@ -221,18 +222,18 @@ def _select_eval_loader(loaders: Dict[str, Any], *, calibration_split_name: str)
     return "", None
 
 
-def _select_calibration_loader(loaders: Dict[str, Any]) -> tuple[str, Any]:
+def _select_calibration_loader(loaders: dict[str, Any]) -> tuple[str, Any]:
     val_loader = loaders.get("val")
     if val_loader is not None and _loader_size(val_loader) > 0:
         return "val", val_loader
     return "train", loaders.get("train")
 
 
-def _empty_metric_map() -> Dict[str, None]:
+def _empty_metric_map() -> dict[str, None]:
     return {name: None for name in _OOD_BENCHMARK_METRIC_NAMES}
 
 
-def _primary_score_method(config: Dict[str, Any]) -> str:
+def _primary_score_method(config: dict[str, Any]) -> str:
     return normalize_requested_primary_score_method(
         config.get("training", {})
         .get("continual", {})
@@ -256,7 +257,7 @@ def _normalize_resume_value(value: Any) -> Any:
     return repr(value)
 
 
-def _resume_relevant_training_config(config: Dict[str, Any]) -> Dict[str, Any]:
+def _resume_relevant_training_config(config: dict[str, Any]) -> dict[str, Any]:
     training_cfg = config.get("training", {}).get("continual", {})
     return dict(_normalize_resume_value(training_cfg))
 
@@ -290,13 +291,13 @@ def _dataset_file_signature(dataset: Any) -> str:
     return digest.hexdigest()
 
 
-def _dataset_resume_fingerprint(dataset: Any) -> Dict[str, Any]:
+def _dataset_resume_fingerprint(dataset: Any) -> dict[str, Any]:
     labels = _dataset_labels(dataset)
     label_counts = {
         str(label): int(count)
         for label, count in sorted(Counter(int(label) for label in labels).items(), key=lambda item: item[0])
     }
-    fingerprint: Dict[str, Any] = {
+    fingerprint: dict[str, Any] = {
         "dataset_type": type(dataset).__name__,
         "size": len(labels),
         "classes": [str(name) for name in getattr(dataset, "classes", [])],
@@ -318,11 +319,11 @@ def _build_resume_key(
     crop_name: str,
     held_out_class: str,
     seen_classes: Sequence[str],
-    sample_counts: Dict[str, int],
-    dataset_fingerprints: Dict[str, Any],
-    config: Dict[str, Any],
+    sample_counts: dict[str, int],
+    dataset_fingerprints: dict[str, Any],
+    config: dict[str, Any],
     device: str,
-    num_epochs: Optional[int],
+    num_epochs: int | None,
 ) -> str:
     payload = {
         "resume_key_schema": "v2",
@@ -339,7 +340,7 @@ def _build_resume_key(
     return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
-def _load_existing_benchmark_summary(artifact_root: Path) -> Dict[str, Any]:
+def _load_existing_benchmark_summary(artifact_root: Path) -> dict[str, Any]:
     summary_path = Path(artifact_root) / "ood_benchmark" / "summary.json"
     if not summary_path.exists():
         return {}
@@ -353,8 +354,8 @@ def _load_existing_benchmark_summary(artifact_root: Path) -> Dict[str, Any]:
         return {}
 
 
-def _build_resumable_fold_index(summary_payload: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
-    fold_index: Dict[str, Dict[str, Any]] = {}
+def _build_resumable_fold_index(summary_payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    fold_index: dict[str, dict[str, Any]] = {}
     for fold in list(summary_payload.get("folds", [])) if isinstance(summary_payload, dict) else []:
         if not isinstance(fold, dict):
             continue
@@ -371,9 +372,9 @@ def _build_resumable_fold_index(summary_payload: Dict[str, Any]) -> Dict[str, Di
     return fold_index
 
 
-def _compute_method_metrics(evaluation: Any) -> Dict[str, Dict[str, Optional[float]]]:
+def _compute_method_metrics(evaluation: Any) -> dict[str, dict[str, float | None]]:
     method_scores = dict(getattr(evaluation, "ood_scores_by_method", {}) or {})
-    method_metrics: Dict[str, Dict[str, Optional[float]]] = {}
+    method_metrics: dict[str, dict[str, float | None]] = {}
     for method_name, scores in method_scores.items():
         method_metrics[str(method_name)] = compute_plan_metrics(
             y_true=evaluation.y_true,
@@ -390,9 +391,9 @@ def _compute_method_metrics(evaluation: Any) -> Dict[str, Dict[str, Optional[flo
 def _persist_benchmark_summary(
     *,
     artifact_root: Path,
-    summary_payload: Dict[str, Any],
+    summary_payload: dict[str, Any],
     telemetry: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     artifacts = persist_ood_benchmark_artifacts(
         artifact_root=artifact_root,
         summary_payload=summary_payload,
@@ -408,7 +409,7 @@ def _emit_telemetry_log(telemetry: Any, message: str, *, level: str = "info") ->
     telemetry.emit_log(message, phase="evaluation", level=level)
 
 
-def _resource_snapshot(device: str) -> Dict[str, Any]:
+def _resource_snapshot(device: str) -> dict[str, Any]:
     resolved_device = str(device or "")
     if not resolved_device.startswith("cuda") or not torch.cuda.is_available():
         return {}
@@ -439,8 +440,8 @@ def _persist_benchmark_progress(
     *,
     artifact_root: Path,
     telemetry: Any,
-    payload: Dict[str, Any],
-) -> Dict[str, Any]:
+    payload: dict[str, Any],
+) -> dict[str, Any]:
     progress_payload = {
         "schema_version": "v6_ood_benchmark_progress",
         "ts": utc_now_iso(),
@@ -473,9 +474,9 @@ def _persist_fold_failure_diagnostics(
     artifact_root: Path,
     telemetry: Any,
     held_out_class: str,
-    failure_payload: Dict[str, Any],
+    failure_payload: dict[str, Any],
     traceback_text: str,
-) -> Dict[str, str]:
+) -> dict[str, str]:
     fold_dir = Path(artifact_root) / "ood_benchmark" / "folds" / held_out_class
     store = ArtifactStore(fold_dir)
     failure_json = store.write_json("failure.json", failure_payload)
@@ -496,9 +497,9 @@ def _persist_fold_metric_gate(
     held_out_class: str,
     evaluation: Any,
     seen_classes: Sequence[str],
-    target_values: Dict[str, float],
-    context: Dict[str, Any],
-) -> Dict[str, Any]:
+    target_values: dict[str, float],
+    context: dict[str, Any],
+) -> dict[str, Any]:
     fold_dir = Path(artifact_root) / "ood_benchmark" / "folds" / held_out_class
     primary_score_method = str(
         getattr(
@@ -543,10 +544,10 @@ def _persist_fold_metric_gate(
 def _build_failed_summary(
     *,
     reason: str,
-    base_context: Dict[str, Any],
-    target_values: Dict[str, float],
-    extra_context: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    base_context: dict[str, Any],
+    target_values: dict[str, float],
+    extra_context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     return {
         "schema_version": "v6_ood_benchmark",
         "status": "failed",
@@ -575,7 +576,7 @@ def _build_fold_sample_counts(
     calibration_indices: Sequence[int],
     eval_id_indices: Sequence[int],
     eval_ood_indices: Sequence[int],
-) -> Dict[str, int]:
+) -> dict[str, int]:
     return {
         "train_samples": len(train_indices),
         "calibration_samples": len(calibration_indices),
@@ -590,15 +591,15 @@ def _build_fold_payload(
     status: str,
     reason: str,
     seen_classes: Sequence[str],
-    sample_counts: Dict[str, int],
+    sample_counts: dict[str, int],
     primary_score_method: str = "ensemble",
     resume_key: str = "",
-    metrics: Optional[Dict[str, Any]] = None,
-    method_metrics: Optional[Dict[str, Any]] = None,
-    evaluation: Optional[Dict[str, Any]] = None,
-    paths: Optional[Dict[str, Any]] = None,
-    diagnostics: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    metrics: dict[str, Any] | None = None,
+    method_metrics: dict[str, Any] | None = None,
+    evaluation: dict[str, Any] | None = None,
+    paths: dict[str, Any] | None = None,
+    diagnostics: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     payload = {
         "held_out_class": held_out_class,
         "status": status,
@@ -622,15 +623,15 @@ def _resolve_fold_context(
     crop_name: str,
     held_out_class: str,
     resolved_classes: Sequence[str],
-    class_to_idx: Dict[str, int],
+    class_to_idx: dict[str, int],
     train_labels: Sequence[int],
     calibration_labels: Sequence[int],
     eval_labels: Sequence[int],
-    dataset_fingerprints: Dict[str, Any],
-    config: Dict[str, Any],
+    dataset_fingerprints: dict[str, Any],
+    config: dict[str, Any],
     device: str,
-    num_epochs: Optional[int],
-) -> Dict[str, Any]:
+    num_epochs: int | None,
+) -> dict[str, Any]:
     seen_classes = [name for name in resolved_classes if name != held_out_class]
     held_out_label = int(class_to_idx[held_out_class])
     seen_label_map = {int(class_to_idx[name]): idx for idx, name in enumerate(seen_classes)}
@@ -671,11 +672,11 @@ def _record_fold_started(
     *,
     fold_index: int,
     fold_total: int,
-    fold_context: Dict[str, Any],
-    base_context: Dict[str, Any],
+    fold_context: dict[str, Any],
+    base_context: dict[str, Any],
     artifact_root: Path,
     telemetry: Any,
-    emit: Callable[[str, Dict[str, Any]], None],
+    emit: Callable[[str, dict[str, Any]], None],
     benchmark_started_at: float,
     completed_fold_count: int,
     failed_fold_count: int,
@@ -719,7 +720,7 @@ def _record_fold_started(
     )
 
 
-def _has_fold_samples(sample_counts: Dict[str, int]) -> bool:
+def _has_fold_samples(sample_counts: dict[str, int]) -> bool:
     return (
         sample_counts["train_samples"] > 0
         and sample_counts["calibration_samples"] > 0
@@ -730,9 +731,9 @@ def _has_fold_samples(sample_counts: Dict[str, int]) -> bool:
 
 def _build_missing_fold_samples_payload(
     *,
-    fold_context: Dict[str, Any],
+    fold_context: dict[str, Any],
     primary_score_method: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     return _build_fold_payload(
         held_out_class=str(fold_context["held_out_class"]),
         status="failed",
@@ -747,19 +748,19 @@ def _build_missing_fold_samples_payload(
 
 def _resume_completed_fold(
     *,
-    resumable_folds: Dict[str, Dict[str, Any]],
-    fold_context: Dict[str, Any],
+    resumable_folds: dict[str, dict[str, Any]],
+    fold_context: dict[str, Any],
     fold_index: int,
     fold_total: int,
-    base_context: Dict[str, Any],
+    base_context: dict[str, Any],
     artifact_root: Path,
     telemetry: Any,
-    emit: Callable[[str, Dict[str, Any]], None],
+    emit: Callable[[str, dict[str, Any]], None],
     benchmark_started_at: float,
     completed_fold_count: int,
     failed_fold_count: int,
     device: str,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     held_out_class = str(fold_context["held_out_class"])
     resume_key = str(fold_context["resume_key"])
     resumed_fold = resumable_folds.get(f"{held_out_class}:{resume_key}")
@@ -814,7 +815,7 @@ def _build_fold_loaders(
     train_dataset: Dataset,
     calibration_dataset: Dataset,
     eval_dataset: Dataset,
-    fold_context: Dict[str, Any],
+    fold_context: dict[str, Any],
 ) -> tuple[DataLoader, DataLoader, DataLoader, DataLoader]:
     seen_classes = list(fold_context["seen_classes"])
     seen_label_map = dict(fold_context["seen_label_map"])
@@ -853,24 +854,24 @@ def _build_fold_loaders(
 def _run_benchmark_fold(
     *,
     crop_name: str,
-    fold_context: Dict[str, Any],
+    fold_context: dict[str, Any],
     train_loader: DataLoader,
     calibration_loader: DataLoader,
     eval_loader: DataLoader,
     train_dataset: Dataset,
     calibration_dataset: Dataset,
     eval_dataset: Dataset,
-    config: Dict[str, Any],
+    config: dict[str, Any],
     device: str,
     artifact_root: Path,
     adapter_factory: Callable[..., Any],
     run_id: str,
-    num_epochs: Optional[int],
+    num_epochs: int | None,
     telemetry: Any,
-    target_values: Dict[str, Any],
-    base_context: Dict[str, Any],
+    target_values: dict[str, Any],
+    base_context: dict[str, Any],
     primary_score_method: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     held_out_class = str(fold_context["held_out_class"])
     seen_classes = list(fold_context["seen_classes"])
     sample_counts = dict(fold_context["sample_counts"])
@@ -995,13 +996,13 @@ def _run_benchmark_fold(
 
 def _record_fold_completion(
     *,
-    fold_payload: Dict[str, Any],
+    fold_payload: dict[str, Any],
     fold_index: int,
     fold_total: int,
-    base_context: Dict[str, Any],
+    base_context: dict[str, Any],
     artifact_root: Path,
     telemetry: Any,
-    emit: Callable[[str, Dict[str, Any]], None],
+    emit: Callable[[str, dict[str, Any]], None],
     benchmark_started_at: float,
     completed_fold_count: int,
     failed_fold_count: int,
@@ -1039,11 +1040,11 @@ def _record_fold_completion(
 
 
 def _selected_fold_metrics(
-    fold_payload: Dict[str, Any],
+    fold_payload: dict[str, Any],
     *,
     selected_primary_score_method: str,
     requested_primary_score_method: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if is_auto_primary_score_method(requested_primary_score_method):
         selected_method_metrics = dict(
             dict(fold_payload.get("method_metrics", {})).get(selected_primary_score_method, {})
@@ -1054,13 +1055,13 @@ def _selected_fold_metrics(
 
 
 def _collect_fold_target_failures(
-    folds: Sequence[Dict[str, Any]],
+    folds: Sequence[dict[str, Any]],
     *,
     selected_primary_score_method: str,
     requested_primary_score_method: str,
-    target_values: Dict[str, Any],
-) -> List[Dict[str, Any]]:
-    failures: List[Dict[str, Any]] = []
+    target_values: dict[str, Any],
+) -> list[dict[str, Any]]:
+    failures: list[dict[str, Any]] = []
     for fold_payload in folds:
         metrics = _selected_fold_metrics(
             fold_payload,
@@ -1087,8 +1088,8 @@ def _collect_fold_target_failures(
     return failures
 
 
-def _build_worst_fold_summary(folds: Sequence[Dict[str, Any]], method_name: str) -> Dict[str, Any]:
-    candidates: List[Dict[str, Any]] = []
+def _build_worst_fold_summary(folds: Sequence[dict[str, Any]], method_name: str) -> dict[str, Any]:
+    candidates: list[dict[str, Any]] = []
     for fold_payload in folds:
         method_metrics = dict(fold_payload.get("method_metrics", {})).get(method_name, {})
         metrics = dict(method_metrics or {}) if isinstance(method_metrics, dict) else {}
@@ -1118,16 +1119,16 @@ def _build_worst_fold_summary(folds: Sequence[Dict[str, Any]], method_name: str)
 
 
 def _build_method_comparison_payload(
-    folds: Sequence[Dict[str, Any]],
+    folds: Sequence[dict[str, Any]],
     *,
-    target_values: Dict[str, Any],
-) -> Dict[str, Any]:
+    target_values: dict[str, Any],
+) -> dict[str, Any]:
     aggregate_by_method, std_by_method = _aggregate_method_metric_stats(folds)
-    methods: Dict[str, Any] = {}
+    methods: dict[str, Any] = {}
     for method_name in sorted(aggregate_by_method.keys()):
         pooled_metrics = dict(aggregate_by_method.get(method_name, {}))
         metric_std = dict(std_by_method.get(method_name, {}))
-        method_payload: Dict[str, Any] = {
+        method_payload: dict[str, Any] = {
             "pooled_metrics": pooled_metrics,
             "metric_std": metric_std,
             "pooled_gate_eligible": bool(
@@ -1146,12 +1147,12 @@ def _build_method_comparison_payload(
 
 def _build_benchmark_summary_payload(
     *,
-    folds: List[Dict[str, Any]],
+    folds: list[dict[str, Any]],
     primary_score_method: str,
     requested_primary_score_method: str,
-    target_values: Dict[str, Any],
-    base_context: Dict[str, Any],
-) -> Dict[str, Any]:
+    target_values: dict[str, Any],
+    base_context: dict[str, Any],
+) -> dict[str, Any]:
     successful_folds = [fold for fold in folds if fold.get("status") == "completed"]
     failed_folds = [fold for fold in folds if fold.get("status") != "completed"]
     aggregate_metrics, metric_std = _aggregate_fold_metric_stats(successful_folds)
@@ -1162,7 +1163,7 @@ def _build_benchmark_summary_payload(
     selected_metric_std = dict(metric_std)
     selection_source = "configured"
     if is_auto_primary_score_method(requested_primary_score_method):
-        comparison_for_selection: Dict[str, Any] = (
+        comparison_for_selection: dict[str, Any] = (
             dict(method_comparison) if dict(method_comparison.get("methods", {})) else dict(method_comparison_metrics)
         )
         selected_primary_score_method = select_best_ood_score_method(
@@ -1216,10 +1217,10 @@ def _build_benchmark_summary_payload(
         "context": base_context,
     }
 def _aggregate_fold_metric_stats(
-    folds: Sequence[Dict[str, Any]],
-) -> tuple[Dict[str, Optional[float]], Dict[str, Optional[float]]]:
-    aggregate_metrics: Dict[str, Optional[float]] = {}
-    metric_std: Dict[str, Optional[float]] = {}
+    folds: Sequence[dict[str, Any]],
+) -> tuple[dict[str, float | None], dict[str, float | None]]:
+    aggregate_metrics: dict[str, float | None] = {}
+    metric_std: dict[str, float | None] = {}
     successful_folds = list(folds)
     for metric_name in _OOD_BENCHMARK_METRIC_NAMES:
         values = [
@@ -1233,10 +1234,10 @@ def _aggregate_fold_metric_stats(
 
 
 def _aggregate_method_metric_stats(
-    folds: Sequence[Dict[str, Any]],
-) -> tuple[Dict[str, Dict[str, Optional[float]]], Dict[str, Dict[str, Optional[float]]]]:
-    aggregate_by_method: Dict[str, Dict[str, Optional[float]]] = {}
-    std_by_method: Dict[str, Dict[str, Optional[float]]] = {}
+    folds: Sequence[dict[str, Any]],
+) -> tuple[dict[str, dict[str, float | None]], dict[str, dict[str, float | None]]]:
+    aggregate_by_method: dict[str, dict[str, float | None]] = {}
+    std_by_method: dict[str, dict[str, float | None]] = {}
     successful_folds = list(folds)
     method_names = sorted(
         {
@@ -1246,8 +1247,8 @@ def _aggregate_method_metric_stats(
         }
     )
     for method_name in method_names:
-        method_metric_values: Dict[str, Optional[float]] = {}
-        method_metric_std: Dict[str, Optional[float]] = {}
+        method_metric_values: dict[str, float | None] = {}
+        method_metric_std: dict[str, float | None] = {}
         for metric_name in _OOD_BENCHMARK_METRIC_NAMES:
             values = [
                 float(fold["method_metrics"][method_name][metric_name])
@@ -1266,17 +1267,17 @@ def run_leave_one_class_out_benchmark(
     *,
     crop_name: str,
     class_names: Sequence[str],
-    loaders: Dict[str, Any],
-    config: Dict[str, Any],
+    loaders: dict[str, Any],
+    config: dict[str, Any],
     device: str,
     artifact_root: Path,
     adapter_factory: Callable[..., Any],
     run_id: str,
-    num_epochs: Optional[int] = None,
+    num_epochs: int | None = None,
     telemetry: Any = None,
-    emit_event: Optional[Callable[[str, Dict[str, Any]], None]] = None,
+    emit_event: Callable[[str, dict[str, Any]], None] | None = None,
     min_classes: int = 3,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     resolved_classes = [str(name) for name in class_names]
     target_values = load_plan_targets()
     artifact_root = Path(artifact_root)
@@ -1382,7 +1383,7 @@ def run_leave_one_class_out_benchmark(
         eval_labels=eval_labels,
         dataset_fingerprints=dataset_fingerprints,
     )
-    folds: List[Dict[str, Any]] = []
+    folds: list[dict[str, Any]] = []
     completed_fold_count = 0
     failed_fold_count = 0
     benchmark_started_at = time.time()

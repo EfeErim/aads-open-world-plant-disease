@@ -8,8 +8,9 @@ import json
 import statistics
 import sys
 import time
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any
 
 from PIL import Image
 
@@ -31,7 +32,7 @@ def is_image_path(path: Path) -> bool:
     return path.is_file() and path.suffix.lower() in IMAGE_SUFFIXES
 
 
-def _iter_image_samples(root: Path, parts: tuple[str, ...], payload: Dict[str, Any]) -> Iterable[Dict[str, Any]]:
+def _iter_image_samples(root: Path, parts: tuple[str, ...], payload: dict[str, Any]) -> Iterable[dict[str, Any]]:
     sample_root = root.joinpath(*parts)
     if not sample_root.exists():
         return []
@@ -41,8 +42,8 @@ def _iter_image_samples(root: Path, parts: tuple[str, ...], payload: Dict[str, A
     ]
 
 
-def discover_eval_samples(root: Path) -> List[Dict[str, Any]]:
-    samples: List[Dict[str, Any]] = []
+def discover_eval_samples(root: Path) -> list[dict[str, Any]]:
+    samples: list[dict[str, Any]] = []
 
     id_root = root / "id"
     if id_root.exists():
@@ -121,21 +122,21 @@ def discover_eval_samples(root: Path) -> List[Dict[str, Any]]:
     return samples
 
 
-def _supported_crops(config: Dict[str, Any]) -> set[str]:
+def _supported_crops(config: dict[str, Any]) -> set[str]:
     router_cfg = config.get("router", {}) if isinstance(config.get("router"), dict) else {}
     crop_mapping = router_cfg.get("crop_mapping", {}) if isinstance(router_cfg.get("crop_mapping"), dict) else {}
     return {str(crop).strip().lower() for crop in crop_mapping.keys()}
 
 
-def _routing_score(detection_payload: Dict[str, Any]) -> float:
+def _routing_score(detection_payload: dict[str, Any]) -> float:
     quality_score = detection_payload.get("quality_score")
     if quality_score is not None:
         return coerce_float(quality_score, 0.0)
     return coerce_float(detection_payload.get("crop_confidence"), 0.0)
 
 
-def _top_crop_candidates(analysis: RouterAnalysisResult, *, limit: int = 5) -> List[Dict[str, Any]]:
-    best_by_crop: Dict[str, Dict[str, Any]] = {}
+def _top_crop_candidates(analysis: RouterAnalysisResult, *, limit: int = 5) -> list[dict[str, Any]]:
+    best_by_crop: dict[str, dict[str, Any]] = {}
     detections = list(analysis.detections or [])
     if not detections and analysis.primary_detection is not None:
         detections = [analysis.primary_detection]
@@ -176,7 +177,7 @@ def _routing_runner_up(
     return runner_up_crop, runner_up_score
 
 
-def _compatible_parts(config: Dict[str, Any], crop_name: str) -> set[str]:
+def _compatible_parts(config: dict[str, Any], crop_name: str) -> set[str]:
     router_cfg = config.get("router", {}) if isinstance(config.get("router"), dict) else {}
     crop_mapping = router_cfg.get("crop_mapping", {}) if isinstance(router_cfg.get("crop_mapping"), dict) else {}
     payload = crop_mapping.get(crop_name, {}) if isinstance(crop_mapping.get(crop_name), dict) else {}
@@ -189,11 +190,11 @@ def _compatible_parts(config: Dict[str, Any], crop_name: str) -> set[str]:
 
 def sample_from_analysis(
     *,
-    item: Dict[str, Any],
+    item: dict[str, Any],
     analysis: RouterAnalysisResult,
     latency_ms: float,
-    config: Dict[str, Any],
-) -> Dict[str, Any]:
+    config: dict[str, Any],
+) -> dict[str, Any]:
     detection = analysis.primary_detection
     detection_payload = {} if detection is None else detection.to_dict()
     top_crop_candidates = _top_crop_candidates(analysis)
@@ -220,7 +221,7 @@ def sample_from_analysis(
     primary_score = _routing_score(detection_payload)
     runner_up_crop, runner_up_score = _routing_runner_up(analysis, primary_crop=predicted_crop)
     routing_margin = None if runner_up_score is None else primary_score - runner_up_score
-    gate_reasons: List[str] = []
+    gate_reasons: list[str] = []
     if raw_handoff_crop and min_confidence > 0.0 and confidence < min_confidence:
         gate_reasons.append("router_min_confidence")
     if raw_handoff_crop and min_margin > 0.0 and routing_margin is not None and routing_margin < min_margin:
@@ -293,7 +294,7 @@ def _rate(numerator: int, denominator: int) -> float:
     return 0.0 if denominator <= 0 else round(float(numerator) / float(denominator), 4)
 
 
-def summarize_predictions(samples: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
+def summarize_predictions(samples: Iterable[dict[str, Any]]) -> dict[str, Any]:
     rows = [dict(sample) for sample in samples]
     id_rows = [row for row in rows if row.get("group") == "id"]
     negative_rows = [row for row in rows if row.get("group") in {"off_crop", "non_plant", "ambiguous"}]
@@ -335,9 +336,9 @@ def summarize_predictions(samples: Iterable[Dict[str, Any]]) -> Dict[str, Any]:
     }
 
 
-def risk_coverage_curve(samples: List[Dict[str, Any]], *, thresholds: List[float]) -> List[Dict[str, Any]]:
+def risk_coverage_curve(samples: list[dict[str, Any]], *, thresholds: list[float]) -> list[dict[str, Any]]:
     id_rows = [row for row in samples if row.get("group") == "id"]
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for threshold in thresholds:
         accepted = [
             row
@@ -357,8 +358,8 @@ def risk_coverage_curve(samples: List[Dict[str, Any]], *, thresholds: List[float
     return rows
 
 
-def threshold_sweep(samples: List[Dict[str, Any]], *, thresholds: List[float]) -> Dict[str, Any]:
-    rows: List[Dict[str, Any]] = []
+def threshold_sweep(samples: list[dict[str, Any]], *, thresholds: list[float]) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
     for threshold in thresholds:
         thresholded = []
         for sample in samples:
@@ -392,8 +393,8 @@ def evaluate_router_surface(
     *,
     config_env: str | None = "colab",
     device: str = "cuda",
-    threshold_grid: List[float] | None = None,
-) -> Dict[str, Any]:
+    threshold_grid: list[float] | None = None,
+) -> dict[str, Any]:
     dataset = discover_eval_samples(root)
     config = get_config(environment=config_env)
     router = RouterPipeline(config=config, device=device)
@@ -404,7 +405,7 @@ def evaluate_router_surface(
             "Check router.vlm.enabled, model availability, and router dependency installation."
         )
 
-    samples: List[Dict[str, Any]] = []
+    samples: list[dict[str, Any]] = []
     for item in dataset:
         image = Image.open(item["image_path"]).convert("RGB")
         started = time.perf_counter()
@@ -439,7 +440,7 @@ def evaluate_router_surface(
     }
 
 
-def parse_grid(raw_value: str) -> List[float]:
+def parse_grid(raw_value: str) -> list[float]:
     return [float(item.strip()) for item in str(raw_value).split(",") if str(item).strip()]
 
 

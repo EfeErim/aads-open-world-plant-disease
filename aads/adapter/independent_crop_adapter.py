@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Dict, Iterable, Optional
+from typing import TYPE_CHECKING, Any
 
 import torch
 
@@ -35,20 +36,20 @@ if TYPE_CHECKING:
     from aads.training.types import TrainingCheckpointPayload
 
 
-def _trainer_types() -> tuple[type["ContinualSDLoRAConfig"], type["ContinualSDLoRATrainer"]]:
+def _trainer_types() -> tuple[type[ContinualSDLoRAConfig], type[ContinualSDLoRATrainer]]:
     from aads.training.config import ContinualSDLoRAConfig
     from aads.training.continual_sd_lora import ContinualSDLoRATrainer
 
     return ContinualSDLoRAConfig, ContinualSDLoRATrainer
 
 
-def _training_session_type() -> type["ContinualTrainingSession"]:
+def _training_session_type() -> type[ContinualTrainingSession]:
     from aads.training.session import ContinualTrainingSession
 
     return ContinualTrainingSession
 
 
-def _checkpoint_payload_type() -> type["TrainingCheckpointPayload"]:
+def _checkpoint_payload_type() -> type[TrainingCheckpointPayload]:
     from aads.training.types import TrainingCheckpointPayload
 
     return TrainingCheckpointPayload
@@ -71,11 +72,11 @@ class IndependentCropAdapter:
 
         self.engine = "continual_sd_lora"
         self.schema_version = "v6"
-        self.class_to_idx: Dict[str, int] = {}
+        self.class_to_idx: dict[str, int] = {}
         self.is_trained = False
-        self._trainer: Optional["ContinualSDLoRATrainer"] = None
-        self._calibration_loader: Optional[Iterable[Dict[str, torch.Tensor]]] = None
-        self._metadata_overrides: Dict[str, Any] = {}
+        self._trainer: ContinualSDLoRATrainer | None = None
+        self._calibration_loader: Iterable[dict[str, torch.Tensor]] | None = None
+        self._metadata_overrides: dict[str, Any] = {}
 
         logger.info(
             "IndependentCropAdapter initialized for %s/%s on %s",
@@ -90,25 +91,25 @@ class IndependentCropAdapter:
             return []
         return list(self._trainer.target_modules_resolved)
 
-    def _require_trainer(self) -> "ContinualSDLoRATrainer":
+    def _require_trainer(self) -> ContinualSDLoRATrainer:
         if self._trainer is None:
             raise RuntimeError("Adapter is not initialized.")
         return self._trainer
 
-    def _store_trainer(self, trainer: "ContinualSDLoRATrainer") -> "ContinualSDLoRATrainer":
+    def _store_trainer(self, trainer: ContinualSDLoRATrainer) -> ContinualSDLoRATrainer:
         self._trainer = trainer
         self.class_to_idx = dict(getattr(trainer, "class_to_idx", {}))
         self.is_trained = True
         return trainer
 
-    def _build_trainer_from_config(self, config: Optional[Dict[str, Any]]) -> "ContinualSDLoRATrainer":
+    def _build_trainer_from_config(self, config: dict[str, Any] | None) -> ContinualSDLoRATrainer:
         continual_dict = self._normalize_continual_config(config)
         config_cls, trainer_cls = _trainer_types()
         trainer_config = config_cls.from_training_config(continual_dict)
         return trainer_cls(trainer_config)
 
     @property
-    def trainer(self) -> "ContinualSDLoRATrainer":
+    def trainer(self) -> ContinualSDLoRATrainer:
         return self._require_trainer()
 
     @property
@@ -126,7 +127,7 @@ class IndependentCropAdapter:
                 continue
             yield from module.parameters()
 
-    def _normalize_continual_config(self, config: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    def _normalize_continual_config(self, config: dict[str, Any] | None) -> dict[str, Any]:
         return extract_continual_training_config(
             config,
             model_name=self.model_name,
@@ -136,10 +137,10 @@ class IndependentCropAdapter:
     def initialize_engine(
         self,
         *,
-        class_names: Optional[Iterable[str]] = None,
-        class_to_idx: Optional[Dict[str, int]] = None,
-        config: Optional[Dict[str, Any]] = None,
-    ) -> Dict[str, Any]:
+        class_names: Iterable[str] | None = None,
+        class_to_idx: dict[str, int] | None = None,
+        config: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Initialize frozen backbone + continual adapter engine."""
         if class_to_idx is not None:
             self.class_to_idx = {str(k): int(v) for k, v in class_to_idx.items()}
@@ -157,7 +158,7 @@ class IndependentCropAdapter:
             "num_classes": len(self.class_to_idx),
         }
 
-    def add_classes(self, new_classes: Iterable[str]) -> Dict[str, Any]:
+    def add_classes(self, new_classes: Iterable[str]) -> dict[str, Any]:
         """Add new class labels and expand classifier."""
         trainer = self._require_trainer()
         self.class_to_idx = trainer.add_classes(new_classes)
@@ -169,18 +170,18 @@ class IndependentCropAdapter:
 
     def build_training_session(
         self,
-        train_loader: Iterable[Dict[str, torch.Tensor]],
+        train_loader: Iterable[dict[str, torch.Tensor]],
         *,
-        num_epochs: Optional[int] = None,
-        val_loader: Optional[Iterable[Dict[str, torch.Tensor]]] = None,
-        observers: Optional[list[Callable[[Dict[str, Any]], None]]] = None,
-        stop_policy: Optional[Callable[[], bool]] = None,
-        resume_state: Optional[Dict[str, Any]] = None,
+        num_epochs: int | None = None,
+        val_loader: Iterable[dict[str, torch.Tensor]] | None = None,
+        observers: list[Callable[[dict[str, Any]], None]] | None = None,
+        stop_policy: Callable[[], bool] | None = None,
+        resume_state: dict[str, Any] | None = None,
         run_id: str = "",
         checkpoint_every_n_steps: int = 0,
         checkpoint_on_exception: bool = False,
         validation_every_n_epochs: int = 1,
-    ) -> "ContinualTrainingSession":
+    ) -> ContinualTrainingSession:
         """Build a training session around the initialized trainer."""
         trainer = self._require_trainer()
         self._calibration_loader = val_loader if val_loader is not None else train_loader
@@ -204,7 +205,7 @@ class IndependentCropAdapter:
         self,
         checkpoint_dir: str,
         *,
-        session_state: Optional[Dict[str, Any]] = None,
+        session_state: dict[str, Any] | None = None,
         run_id: str = "",
     ) -> Path:
         """Persist trainer and session state for fault-tolerant notebook runs."""
@@ -216,11 +217,11 @@ class IndependentCropAdapter:
             run_id=run_id,
         )
 
-    def load_training_checkpoint(self, checkpoint_dir: str) -> Dict[str, Any]:
+    def load_training_checkpoint(self, checkpoint_dir: str) -> dict[str, Any]:
         """Load resumable trainer and session state from checkpoint directory."""
         config_cls, trainer_cls = _trainer_types()
 
-        def _trainer_factory(normalized: Dict[str, Any]) -> "ContinualSDLoRATrainer":
+        def _trainer_factory(normalized: dict[str, Any]) -> ContinualSDLoRATrainer:
             cfg = config_cls.from_training_config(normalized)
             return trainer_cls(cfg)
 
@@ -238,7 +239,7 @@ class IndependentCropAdapter:
             self.class_to_idx = {str(k): int(v) for k, v in class_to_idx.items()}
         return build_checkpoint_load_result(trainer_payload=trainer_payload, session_payload=session_payload)
 
-    def calibrate_ood(self, loader: Iterable[Dict[str, torch.Tensor]]) -> Dict[str, Any]:
+    def calibrate_ood(self, loader: Iterable[dict[str, torch.Tensor]]) -> dict[str, Any]:
         """Calibrate OOD statistics for current classes."""
         trainer = self._require_trainer()
         self._calibration_loader = loader
@@ -254,10 +255,10 @@ class IndependentCropAdapter:
     def set_export_metadata(
         self,
         *,
-        ood_calibration: Optional[Dict[str, Any]] = None,
-        adapter_runtime: Optional[Dict[str, Any]] = None,
+        ood_calibration: dict[str, Any] | None = None,
+        adapter_runtime: dict[str, Any] | None = None,
     ) -> None:
-        overrides: Dict[str, Any] = {}
+        overrides: dict[str, Any] = {}
         if isinstance(ood_calibration, dict) and ood_calibration:
             overrides["ood_calibration"] = dict(ood_calibration)
         if isinstance(adapter_runtime, dict) and adapter_runtime:
@@ -275,14 +276,14 @@ class IndependentCropAdapter:
         logger.info("Auto-calibrating OOD state before adapter export for %s", self.crop_name)
         self.calibrate_ood(self._calibration_loader)
 
-    def predict_with_ood(self, image: torch.Tensor) -> Dict[str, Any]:
+    def predict_with_ood(self, image: torch.Tensor) -> dict[str, Any]:
         """Return diagnosis + v6 OOD payload for a single image tensor."""
         trainer = self._require_trainer()
         if image.ndim == 3:
             image = image.unsqueeze(0)
         return trainer.predict_with_ood(image.to(self.device))
 
-    def predict_batch_with_ood(self, images: torch.Tensor) -> list[Dict[str, Any]]:
+    def predict_batch_with_ood(self, images: torch.Tensor) -> list[dict[str, Any]]:
         """Return diagnosis + v6 OOD payloads for a tensor batch."""
         trainer = self._require_trainer()
         if images.ndim == 3:
@@ -291,7 +292,7 @@ class IndependentCropAdapter:
             return trainer.predict_with_ood_batch(images.to(self.device))
         return [trainer.predict_with_ood(image.unsqueeze(0).to(self.device)) for image in images]
 
-    def _metadata_payload(self) -> Dict[str, Any]:
+    def _metadata_payload(self) -> dict[str, Any]:
         trainer = self._require_trainer()
         return build_runtime_adapter_metadata(
             trainer=trainer,

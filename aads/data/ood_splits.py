@@ -5,8 +5,9 @@ from __future__ import annotations
 import json
 import random
 from collections import defaultdict
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import Any
 
 from aads.shared.coercion import utc_now_iso
 from aads.shared.hash_utils import sha256_file
@@ -16,7 +17,7 @@ FROZEN_OOD_SPLIT_MANIFEST_SCHEMA = "v2_family_frozen_ood_split_manifest"
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff"}
 
 
-def _image_paths(root: Path) -> List[Path]:
+def _image_paths(root: Path) -> list[Path]:
     return sorted(
         path
         for path in root.rglob("*")
@@ -36,8 +37,8 @@ def infer_ood_slice(path: Path, root: Path) -> str:
     return str(parts[0] or "unlabeled")
 
 
-def _collect_entries(root: Path) -> List[Dict[str, Any]]:
-    entries: List[Dict[str, Any]] = []
+def _collect_entries(root: Path) -> list[dict[str, Any]]:
+    entries: list[dict[str, Any]] = []
     for path in _image_paths(root):
         relative_path = path.relative_to(root).as_posix()
         entries.append(
@@ -83,12 +84,12 @@ def _manifest_matches(
 
 def _reconcile_frozen_manifest_entries(
     manifest: Mapping[str, Any], entries: Iterable[Mapping[str, Any]]
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Bind frozen split assignments to relocated immutable members by hash."""
     current_entries = [dict(entry) for entry in entries]
     recorded_entries = dict(manifest.get("entries", {})) if isinstance(manifest.get("entries"), Mapping) else {}
-    current_by_hash: Dict[str, Dict[str, Any]] = {}
-    recorded_by_hash: Dict[str, Dict[str, Any]] = {}
+    current_by_hash: dict[str, dict[str, Any]] = {}
+    recorded_by_hash: dict[str, dict[str, Any]] = {}
     for entry in current_entries:
         digest = str(entry.get("sha256") or "")
         if not digest or digest in current_by_hash:
@@ -103,7 +104,7 @@ def _reconcile_frozen_manifest_entries(
         recorded_by_hash[digest] = {"relative_path": str(relative_path), **dict(payload)}
     if not current_by_hash or set(current_by_hash) != set(recorded_by_hash):
         return None
-    reconciled_entries: Dict[str, Dict[str, Any]] = {}
+    reconciled_entries: dict[str, dict[str, Any]] = {}
     for digest, current in sorted(current_by_hash.items(), key=lambda item: str(item[1].get("relative_path"))):
         current_path = str(current["relative_path"])
         current_slice = str(current.get("slice") or "unlabeled")
@@ -119,7 +120,7 @@ def _reconcile_frozen_manifest_entries(
     return reconciled
 
 
-def _load_manifest(path: Path) -> Optional[Dict[str, Any]]:
+def _load_manifest(path: Path) -> dict[str, Any] | None:
     if not path.exists():
         return None
     try:
@@ -134,20 +135,20 @@ def _load_manifest(path: Path) -> Optional[Dict[str, Any]]:
 
 
 def _assign_splits(
-    entries: List[Dict[str, Any]],
+    entries: list[dict[str, Any]],
     *,
     seed: int,
     dev_fraction: float,
     min_per_slice: int,
     min_total_for_dev_test: int,
-) -> Tuple[Dict[str, str], Dict[str, Any], str]:
+) -> tuple[dict[str, str], dict[str, Any], str]:
     rng = random.Random(int(seed))
-    by_slice: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
+    by_slice: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for entry in entries:
         by_slice[str(entry["slice"])].append(entry)
 
-    assignments: Dict[str, str] = {}
-    slice_summaries: Dict[str, Any] = {}
+    assignments: dict[str, str] = {}
+    slice_summaries: dict[str, Any] = {}
     total_count = len(entries)
     if total_count < int(min_total_for_dev_test):
         for slice_name, slice_entries in sorted(by_slice.items(), key=lambda item: item[0]):
@@ -199,7 +200,7 @@ def ensure_ood_split_manifest(
     dev_fraction: float = 0.4,
     min_per_slice: int = 2,
     min_total_for_dev_test: int = 30,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Create or reuse a persistent manifest for real-OOD dev/test splits."""
     root = Path(ood_root).expanduser()
     if not root.is_dir():
@@ -234,7 +235,7 @@ def ensure_ood_split_manifest(
         min_total_for_dev_test=resolved_min_total_for_dev_test,
     )
     split_counts = {"dev": 0, "test": 0}
-    entry_payload: Dict[str, Any] = {}
+    entry_payload: dict[str, Any] = {}
     for entry in entries:
         relative_path = str(entry["relative_path"])
         split = str(assignments.get(relative_path, "test"))
@@ -268,11 +269,11 @@ def select_manifest_paths(
     ood_root: str | Path,
     manifest: Mapping[str, Any],
     split: str,
-) -> List[Path]:
+) -> list[Path]:
     root = Path(ood_root).expanduser()
     target_split = str(split or "").strip().lower()
     entries = dict(manifest.get("entries", {})) if isinstance(manifest.get("entries"), Mapping) else {}
-    selected: List[Path] = []
+    selected: list[Path] = []
     for relative_path, payload in sorted(entries.items(), key=lambda item: str(item[0])):
         if not isinstance(payload, Mapping):
             continue
@@ -285,10 +286,10 @@ def select_manifest_paths(
 def manifest_slice_map(
     ood_root: str | Path,
     manifest: Mapping[str, Any],
-) -> Dict[str, str]:
+) -> dict[str, str]:
     root = Path(ood_root).expanduser()
     entries = dict(manifest.get("entries", {})) if isinstance(manifest.get("entries"), Mapping) else {}
-    result: Dict[str, str] = {}
+    result: dict[str, str] = {}
     for relative_path, payload in entries.items():
         if not isinstance(payload, Mapping):
             continue
@@ -299,15 +300,15 @@ def manifest_slice_map(
 def find_ood_oe_hash_overlaps(
     ood_root: str | Path,
     oe_root: str | Path,
-) -> List[Dict[str, str]]:
+) -> list[dict[str, str]]:
     """Return exact image-hash overlaps between real-OOD and OE pools."""
     resolved_ood_root = Path(ood_root).expanduser()
     resolved_oe_root = Path(oe_root).expanduser()
-    ood_by_hash: Dict[str, List[str]] = defaultdict(list)
+    ood_by_hash: dict[str, list[str]] = defaultdict(list)
     for entry in _collect_entries(resolved_ood_root):
         ood_by_hash[str(entry["sha256"])].append(str(entry["relative_path"]))
 
-    overlaps: List[Dict[str, str]] = []
+    overlaps: list[dict[str, str]] = []
     for entry in _collect_entries(resolved_oe_root):
         digest = str(entry["sha256"])
         for ood_relative_path in ood_by_hash.get(digest, []):

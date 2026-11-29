@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import argparse
 import shutil
+from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence
+from typing import Any
 
 from aads.data.dataset_layout import IMAGE_EXTENSIONS
 from aads.data.grouped_runtime_dataset_preparation import (
@@ -27,7 +28,7 @@ from scripts.prune_exact_duplicates import (
 )
 
 
-def _progress(progress_fn: Optional[Callable[[str], None]], message: str) -> None:
+def _progress(progress_fn: Callable[[str], None] | None, message: str) -> None:
     if callable(progress_fn):
         progress_fn(str(message))
 
@@ -39,7 +40,7 @@ def _resolve_report_path(artifact_root: Path, filename: str) -> Path:
     return candidate
 
 
-def _read_csv_rows(path: Path) -> List[Dict[str, str]]:
+def _read_csv_rows(path: Path) -> list[dict[str, str]]:
     return read_csv_rows(Path(path))
 
 
@@ -48,8 +49,8 @@ def _mirror_class_root_dataset(
     source_root: Path,
     destination_root: Path,
     materialization_strategy: str,
-    progress_fn: Optional[Callable[[str], None]] = None,
-) -> Dict[str, int]:
+    progress_fn: Callable[[str], None] | None = None,
+) -> dict[str, int]:
     if destination_root.exists():
         shutil.rmtree(destination_root)
     destination_root.mkdir(parents=True, exist_ok=True)
@@ -84,8 +85,8 @@ def _build_cross_class_quarantine_actions(
     *,
     cross_class_conflicts_path: Path,
     starting_group_index: int,
-) -> List[DuplicateCleanupAction]:
-    actions: List[DuplicateCleanupAction] = []
+) -> list[DuplicateCleanupAction]:
+    actions: list[DuplicateCleanupAction] = []
     seen_paths: set[str] = set()
     rows = _read_csv_rows(cross_class_conflicts_path)
     group_index = int(starting_group_index)
@@ -124,7 +125,7 @@ def prepare_class_root_for_materialization(
     audit_artifact_root: Path,
     prepared_class_root: Path,
     prepared_artifact_root: Path,
-    taxonomy_path: Optional[Path] = None,
+    taxonomy_path: Path | None = None,
     dino_model_id: str = DEFAULT_DINOV3_MODEL_ID,
     bioclip_model_id: str = DEFAULT_BIOCLIP_MODEL_ID,
     device: str = "cpu",
@@ -134,8 +135,8 @@ def prepare_class_root_for_materialization(
     quarantine_cross_class_conflicts: bool = True,
     under_min_eval_policy: str = "block",
     materialization_strategy: str = "auto",
-    progress_fn: Optional[Callable[[str], None]] = None,
-) -> Dict[str, Any]:
+    progress_fn: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     class_root = Path(class_root).resolve()
     audit_artifact_root = Path(audit_artifact_root).resolve()
     prepared_class_root = Path(prepared_class_root).resolve()
@@ -170,9 +171,9 @@ def prepare_class_root_for_materialization(
             "skipped_non_images": 0,
             "source_already_prepared": 1,
         }
-        cleanup_actions: List[DuplicateCleanupAction] = []
+        cleanup_actions: list[DuplicateCleanupAction] = []
         cleanup_deleted_files = 0
-        conflict_actions: List[DuplicateCleanupAction] = []
+        conflict_actions: list[DuplicateCleanupAction] = []
         conflict_deleted_files = 0
         write_cleanup_report(cleanup_plan_path, cleanup_actions)
         write_cleanup_report(conflict_plan_path, conflict_actions)
@@ -225,7 +226,7 @@ def prepare_class_root_for_materialization(
         progress_fn=progress_fn,
     )
 
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "source_class_root": str(class_root),
         "prepared_class_root": str(prepared_class_root),
         "audit_artifact_root": str(audit_artifact_root),

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import MutableMapping
 from pathlib import Path
-from typing import MutableMapping
 
 NOTEBOOK_CELL_SCRIPT_ROOT = Path(__file__).resolve().parents[1] / "notebook_cells"
 

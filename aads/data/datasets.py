@@ -3,8 +3,9 @@ from __future__ import annotations
 import logging
 import time
 from collections import OrderedDict
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 import torch
 from PIL import Image, ImageOps
@@ -20,10 +21,10 @@ class LRUCache:
     def __init__(self, capacity: int = 1000) -> None:
         self.capacity = int(max(1, capacity))
         self.cache: OrderedDict[str, Any] = OrderedDict()
-        self.timestamps: Dict[str, float] = {}
-        self.ttl_seconds: Optional[float] = None
+        self.timestamps: dict[str, float] = {}
+        self.ttl_seconds: float | None = None
 
-    def get(self, key: str) -> Optional[Any]:
+    def get(self, key: str) -> Any | None:
         if key not in self.cache:
             return None
         if self._is_expired(key):
@@ -55,7 +56,7 @@ class LRUCache:
     def __len__(self) -> int:
         return len(self.cache)
 
-    def __getitem__(self, key: str) -> Optional[Any]:
+    def __getitem__(self, key: str) -> Any | None:
         return self.get(key)
 
     def __setitem__(self, key: str, value: Any) -> None:
@@ -79,7 +80,7 @@ def normalize_split(split: str) -> str:
     raise ValueError(f"Unsupported split: {split}")
 
 
-def default_crop_classes(crop: str) -> List[str]:
+def default_crop_classes(crop: str) -> list[str]:
     defaults = {
         "tomato": ["healthy", "early_blight", "late_blight", "septoria_leaf_spot", "bacterial_spot"],
         "pepper": ["healthy", "bell_pepper_bacterial_spot"],
@@ -88,7 +89,7 @@ def default_crop_classes(crop: str) -> List[str]:
     return defaults.get(str(crop).strip().lower(), ["healthy"])
 
 
-def infer_crop_classes_from_layout(data_dir: str, crop: str) -> List[str]:
+def infer_crop_classes_from_layout(data_dir: str, crop: str) -> list[str]:
     crop_root = Path(data_dir) / crop
     class_names: set[str] = set()
     for split in ("continual", "val", "test"):
@@ -109,7 +110,7 @@ class CropDataset(Dataset):
         data_dir: str,
         crop: str,
         split: str = "train",
-        class_names: Optional[Sequence[str]] = None,
+        class_names: Sequence[str] | None = None,
         transform: bool = True,
         target_size: int = 224,
         use_cache: bool = True,
@@ -145,8 +146,8 @@ class CropDataset(Dataset):
         if self.error_policy not in VALID_ERROR_POLICIES:
             raise ValueError(f"Unsupported error policy: {error_policy}")
         self.validate_images_on_init = bool(validate_images_on_init)
-        self.load_errors: List[Dict[str, str]] = []
-        self.skipped_files: List[str] = []
+        self.load_errors: list[dict[str, str]] = []
+        self.skipped_files: list[str] = []
         self._retired_indices: set[int] = set()
 
         inferred = [str(name) for name in class_names] if class_names is not None else infer_crop_classes_from_layout(
@@ -156,7 +157,7 @@ class CropDataset(Dataset):
         self.classes = inferred or default_crop_classes(self.crop)
         self.class_to_idx = {name: idx for idx, name in enumerate(self.classes)}
         self.idx_to_class = {idx: name for name, idx in self.class_to_idx.items()}
-        self.ood_sample_types: List[str] = []
+        self.ood_sample_types: list[str] = []
         self.image_paths, self.labels = self._load_data()
         if self.validate_images_on_init:
             self._validate_image_paths()
@@ -172,7 +173,7 @@ class CropDataset(Dataset):
             augmix_alpha=self.augmix_alpha,
         )
 
-    def _load_data(self) -> Tuple[List[Path], List[int]]:
+    def _load_data(self) -> tuple[list[Path], list[int]]:
         base_dir = self.split_root if self.split_root is not None else self.data_dir / self.crop / self.split
         if not base_dir.exists():
             return [], []
@@ -186,8 +187,8 @@ class CropDataset(Dataset):
             self.ood_sample_types = [infer_ood_slice(path, base_dir) for path in ood_paths]
             return ood_paths, [-1] * len(ood_paths)
 
-        image_paths: List[Path] = []
-        labels: List[int] = []
+        image_paths: list[Path] = []
+        labels: list[int] = []
         for class_name in self.classes:
             class_dir = base_dir / class_name
             if not class_dir.exists():
@@ -209,9 +210,9 @@ class CropDataset(Dataset):
         if not self.image_paths:
             return
 
-        valid_paths: List[Path] = []
-        valid_labels: List[int] = []
-        failed: List[Dict[str, str]] = []
+        valid_paths: list[Path] = []
+        valid_labels: list[int] = []
+        failed: list[dict[str, str]] = []
         for img_path, label in zip(self.image_paths, self.labels):
             try:
                 self._verify_image_file(img_path)
@@ -226,7 +227,7 @@ class CropDataset(Dataset):
             raise ValueError(f"Failed to validate dataset image {first['path']}: {first['error']}")
         self._apply_validation_results(failed, valid_paths, valid_labels)
 
-    def _apply_validation_results(self, failed: List[Dict[str, str]], valid_paths: List[Path], valid_labels: List[int]) -> None:
+    def _apply_validation_results(self, failed: list[dict[str, str]], valid_paths: list[Path], valid_labels: list[int]) -> None:
         if failed and self.error_policy == "strict":
             first = failed[0]
             raise ValueError(f"Failed to validate dataset image {first['path']}: {first['error']}")
@@ -277,7 +278,7 @@ class CropDataset(Dataset):
             cache.put(str(img_path), image.copy())
         return image
 
-    def __getitem__(self, idx: int) -> Tuple[torch.Tensor, int]:
+    def __getitem__(self, idx: int) -> tuple[torch.Tensor, int]:
         if not self.image_paths:
             raise IndexError("CropDataset is empty.")
 

@@ -4,8 +4,9 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any
 
 from aads.colab.router_adapter_inference import ensure_router_ready
 from aads.router.prototype_reconciler import reconcile_router_handoff
@@ -14,20 +15,20 @@ from aads.workflows.inference import InferenceWorkflow
 
 StatusPrinter = Callable[[str], None]
 WorkflowFactory = Callable[..., Any]
-WorkflowCacheKey = Tuple[str, str, str]
+WorkflowCacheKey = tuple[str, str, str]
 
 _ADAPTER_ALLOWED_ROUTER_STATUSES = {"ok", "trusted_hint_skipped", "skipped"}
 _FINAL_DEMO_SUPPORTED_CROPS = frozenset({"tomato", "strawberry", "grape", "apricot"})
 _FINAL_DEMO_SUPPORTED_PARTS = frozenset({"leaf", "fruit"})
-_WORKFLOW_SESSION_CACHE: Dict[WorkflowCacheKey, Any] = {}
+_WORKFLOW_SESSION_CACHE: dict[WorkflowCacheKey, Any] = {}
 
 
-def _emit_status(status_printer: Optional[StatusPrinter], message: str) -> None:
+def _emit_status(status_printer: StatusPrinter | None, message: str) -> None:
     if status_printer is not None:
         status_printer(str(message))
 
 
-def _normalize_optional_text(value: Any) -> Optional[str]:
+def _normalize_optional_text(value: Any) -> str | None:
     text = str(value or "").strip().lower()
     if not text or text == "none":
         return None
@@ -51,7 +52,7 @@ def _norm_label(value: Any) -> str:
     return "".join(ch for ch in str(value or "").lower() if ch.isalnum())
 
 
-def _diagnosis_crosses_part(part: Optional[str], diagnosis: Any) -> bool:
+def _diagnosis_crosses_part(part: str | None, diagnosis: Any) -> bool:
     part_key = _normalize_optional_text(part)
     diagnosis_key = _norm_label(diagnosis)
     if part_key == "fruit":
@@ -61,12 +62,12 @@ def _diagnosis_crosses_part(part: Optional[str], diagnosis: Any) -> bool:
     return False
 
 
-def _router_payload(router_result: Dict[str, Any]) -> Dict[str, Any]:
+def _router_payload(router_result: dict[str, Any]) -> dict[str, Any]:
     payload = router_result.get("router")
     return dict(payload) if isinstance(payload, dict) else {}
 
 
-def _resolve_router_handoff(router_result: Dict[str, Any]) -> Dict[str, Any]:
+def _resolve_router_handoff(router_result: dict[str, Any]) -> dict[str, Any]:
     router_payload = _router_payload(router_result)
     primary_detection = router_payload.get("primary_detection")
     primary = dict(primary_detection) if isinstance(primary_detection, dict) else {}
@@ -83,7 +84,7 @@ def _resolve_router_handoff(router_result: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def _final_demo_handoff_rejection(crop: Optional[str], part: Optional[str]) -> Tuple[Optional[str], Optional[str]]:
+def _final_demo_handoff_rejection(crop: str | None, part: str | None) -> tuple[str | None, str | None]:
     if not crop or crop == "unknown":
         return "unknown_crop", "Router could not resolve a supported crop."
     if crop not in _FINAL_DEMO_SUPPORTED_CROPS:
@@ -100,7 +101,7 @@ def clear_auto_prediction_workflow_cache() -> None:
     _WORKFLOW_SESSION_CACHE.clear()
 
 
-def _workflow_cache_key(*, config_env: Optional[str], device: str, adapter_root: Optional[str | Path]) -> WorkflowCacheKey:
+def _workflow_cache_key(*, config_env: str | None, device: str, adapter_root: str | Path | None) -> WorkflowCacheKey:
     return (
         str(config_env or ""),
         str(device or "cuda").strip().lower(),
@@ -110,10 +111,10 @@ def _workflow_cache_key(*, config_env: Optional[str], device: str, adapter_root:
 
 def _resolve_workflow(
     *,
-    config_env: Optional[str],
+    config_env: str | None,
     device: str,
-    adapter_root: Optional[str | Path],
-    status_printer: Optional[StatusPrinter],
+    adapter_root: str | Path | None,
+    status_printer: StatusPrinter | None,
     workflow_factory: WorkflowFactory,
 ) -> Any:
     if workflow_factory is not InferenceWorkflow:
@@ -147,17 +148,17 @@ def _resolve_workflow(
 def resolve_router_adapter_handoff(
     image_path: str | Path,
     *,
-    router_result: Dict[str, Any],
-    enable_prototype_reconciler: Optional[bool] = None,
-    prototype_bank_path: Optional[str | Path] = None,
-    taxonomy_registry_path: Optional[str | Path] = None,
-    prototype_min_similarity: Optional[float] = None,
-    prototype_min_margin: Optional[float] = None,
-    prototype_min_negative_gap: Optional[float] = None,
-    prototype_target_policies: Optional[Dict[str, Any]] = None,
-    expected_target_id: Optional[str] = None,
-    expected_class_label: Optional[str] = None,
-) -> Dict[str, Any]:
+    router_result: dict[str, Any],
+    enable_prototype_reconciler: bool | None = None,
+    prototype_bank_path: str | Path | None = None,
+    taxonomy_registry_path: str | Path | None = None,
+    prototype_min_similarity: float | None = None,
+    prototype_min_margin: float | None = None,
+    prototype_min_negative_gap: float | None = None,
+    prototype_target_policies: dict[str, Any] | None = None,
+    expected_target_id: str | None = None,
+    expected_class_label: str | None = None,
+) -> dict[str, Any]:
     if not isinstance(router_result, dict):
         raise TypeError("router_result must be a dictionary produced by Notebook 1 analysis.")
 
@@ -165,7 +166,7 @@ def resolve_router_adapter_handoff(
     status = str(handoff["status"] or "").strip().lower()
     crop = handoff["crop"]
     part = handoff["part"]
-    reconciliation_payload: Dict[str, Any] = {
+    reconciliation_payload: dict[str, Any] = {
         "enabled": False,
         "vlm_crop": crop,
         "vlm_part": part,
@@ -252,7 +253,7 @@ def resolve_router_adapter_handoff(
     }
 
 
-def router_handoff_skip_result(handoff: Dict[str, Any], *, status_printer: Optional[StatusPrinter] = None) -> Dict[str, Any]:
+def router_handoff_skip_result(handoff: dict[str, Any], *, status_printer: StatusPrinter | None = None) -> dict[str, Any]:
     status = str(handoff.get("status") or "").strip().lower()
     crop = _normalize_optional_text(handoff.get("crop"))
     part = _normalize_optional_text(handoff.get("part"))
@@ -297,24 +298,24 @@ def router_handoff_skip_result(handoff: Dict[str, Any], *, status_printer: Optio
 def run_auto_router_adapter_prediction(
     image_path: str | Path,
     *,
-    router_result: Dict[str, Any],
-    config_env: Optional[str] = "colab",
+    router_result: dict[str, Any],
+    config_env: str | None = "colab",
     device: str = "cuda",
-    adapter_root: Optional[str | Path] = None,
+    adapter_root: str | Path | None = None,
     return_ood: bool = True,
-    status_printer: Optional[StatusPrinter] = None,
+    status_printer: StatusPrinter | None = None,
     workflow_factory: WorkflowFactory = InferenceWorkflow,
-    enable_prototype_reconciler: Optional[bool] = None,
-    prototype_bank_path: Optional[str | Path] = None,
-    taxonomy_registry_path: Optional[str | Path] = None,
-    prototype_min_similarity: Optional[float] = None,
-    prototype_min_margin: Optional[float] = None,
-    prototype_min_negative_gap: Optional[float] = None,
-    prototype_target_policies: Optional[Dict[str, Any]] = None,
-    expected_target_id: Optional[str] = None,
-    expected_class_label: Optional[str] = None,
-    handoff_result: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    enable_prototype_reconciler: bool | None = None,
+    prototype_bank_path: str | Path | None = None,
+    taxonomy_registry_path: str | Path | None = None,
+    prototype_min_similarity: float | None = None,
+    prototype_min_margin: float | None = None,
+    prototype_min_negative_gap: float | None = None,
+    prototype_target_policies: dict[str, Any] | None = None,
+    expected_target_id: str | None = None,
+    expected_class_label: str | None = None,
+    handoff_result: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Run adapter prediction from an already-computed Notebook 1 router result.
 
     Notebook 8 deliberately gets crop/part routing from Notebook 1's maintained

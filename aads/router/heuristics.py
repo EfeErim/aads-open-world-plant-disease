@@ -1,16 +1,14 @@
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
-
 import numpy as np
 from PIL import Image
 
 
 def compatible_parts_for_crop(
     crop_label: str,
-    crop_part_compatibility: Dict[str, List[str]],
-    part_labels: List[str],
-) -> List[str]:
+    crop_part_compatibility: dict[str, list[str]],
+    part_labels: list[str],
+) -> list[str]:
     """Return configured compatible parts for a crop filtered to active part labels."""
     if not crop_label:
         return []
@@ -23,7 +21,7 @@ def compatible_parts_for_crop(
     part_labels_by_lower = {str(label).strip().lower(): label for label in part_labels}
     return [part_labels_by_lower[part] for part in allowed_parts if part in part_labels_by_lower]
 
-def _normalized_label_set(labels: List[str] | None) -> set[str]:
+def _normalized_label_set(labels: list[str] | None) -> set[str]:
     return {
         str(label).strip().lower()
         for label in (labels or [])
@@ -36,11 +34,11 @@ def _clamp_unit_interval(value: float) -> float:
 
 
 def _bbox_geometry(
-    bbox: Optional[List[float]],
+    bbox: list[float] | None,
     *,
     image_width: int,
     image_height: int,
-) -> Optional[tuple[float, float, float, float]]:
+) -> tuple[float, float, float, float] | None:
     if bbox is None or len(bbox) != 4 or image_width <= 0 or image_height <= 0:
         return None
     x1, y1, x2, y2 = [float(v) for v in bbox]
@@ -54,10 +52,10 @@ def _bbox_geometry(
 
 
 def apply_generic_part_penalty(
-    part_scores: Dict[str, float],
-    generic_part_labels: List[str],
+    part_scores: dict[str, float],
+    generic_part_labels: list[str],
     generic_penalty: float,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Down-weight overly generic part labels to prefer specific parts when close."""
     if not part_scores:
         return {}
@@ -67,7 +65,7 @@ def apply_generic_part_penalty(
         return dict(part_scores)
 
     penalty = _clamp_unit_interval(generic_penalty)
-    adjusted: Dict[str, float] = {}
+    adjusted: dict[str, float] = {}
     for part_name, score in part_scores.items():
         normalized = str(part_name).strip().lower()
         base_score = float(score)
@@ -79,13 +77,13 @@ def apply_generic_part_penalty(
 
 
 def select_part_label_with_specificity(
-    part_scores: Dict[str, float],
-    generic_part_labels: List[str],
+    part_scores: dict[str, float],
+    generic_part_labels: list[str],
     specific_override_ratio: float,
     specific_min_confidence: float,
-    preferred_part_labels: Optional[List[str]] = None,
+    preferred_part_labels: list[str] | None = None,
     preferred_override_ratio: float = 0.50,
-) -> Tuple[str, float]:
+) -> tuple[str, float]:
     """Select part label while preferring specific parts over generic labels when close."""
     if not part_scores:
         return "unknown", 0.0
@@ -135,19 +133,19 @@ def select_part_label_with_specificity(
 def apply_leaf_like_override(
     selected_label: str,
     selected_score: float,
-    part_scores: Dict[str, float],
-    bbox: Optional[List[float]],
+    part_scores: dict[str, float],
+    bbox: list[float] | None,
     image_width: int,
     image_height: int,
     leaf_label: str = "leaf",
-    override_target_labels: Optional[List[str]] = None,
+    override_target_labels: list[str] | None = None,
     leaf_score_ratio: float = 0.35,
     leaf_min_confidence: float = 0.10,
     leaf_min_margin: float = 0.0,
     leaf_min_area_ratio: float = 0.02,
     leaf_aspect_min: float = 0.30,
     leaf_aspect_max: float = 3.20,
-) -> Tuple[str, float]:
+) -> tuple[str, float]:
     """Prefer leaf part only when leaf evidence dominates broad/generic alternatives."""
     if not part_scores:
         return selected_label, float(selected_score)
@@ -207,7 +205,7 @@ def apply_leaf_like_override(
 
 def compute_leaf_likeness(
     roi_image: Image.Image,
-    bbox: Optional[List[float]],
+    bbox: list[float] | None,
     image_width: int,
     image_height: int,
 ) -> float:
@@ -257,16 +255,16 @@ def compute_leaf_likeness(
 
 
 def rebalance_part_scores_for_leaf_like_roi(
-    part_scores: Dict[str, float],
+    part_scores: dict[str, float],
     leaf_likeness: float,
     leaf_label: str = "leaf",
-    non_foliar_part_labels: Optional[List[str]] = None,
+    non_foliar_part_labels: list[str] | None = None,
     activation_threshold: float = 0.34,
     non_foliar_penalty: float = 0.55,
     leaf_boost: float = 1.35,
     leaf_min_confidence: float = 0.10,
     leaf_support_ratio: float = 0.0,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Rebalance part scores only when visual and classifier evidence agree on leaf."""
     if not part_scores:
         return {}
@@ -328,7 +326,7 @@ def rebalance_part_scores_for_leaf_like_roi(
     boost_ceiling = max(1.0, float(leaf_boost))
     boost = 1.0 + ((boost_ceiling - 1.0) * evidence)
 
-    adjusted: Dict[str, float] = {}
+    adjusted: dict[str, float] = {}
     for part_name, score in part_scores.items():
         key = str(part_name).strip().lower()
         value = float(score)
@@ -342,19 +340,19 @@ def rebalance_part_scores_for_leaf_like_roi(
 
 
 def select_best_crop_with_fallback(
-    crop_scores: Dict[str, float],
-    part_scores: Dict[str, float],
-    crop_part_compatibility: Dict[str, List[str]],
-    part_labels: List[str],
+    crop_scores: dict[str, float],
+    part_scores: dict[str, float],
+    crop_part_compatibility: dict[str, list[str]],
+    part_labels: list[str],
     *,
-    global_crop_scores: Optional[Dict[str, float]] = None,
+    global_crop_scores: dict[str, float] | None = None,
     global_crop_context_weight: float = 0.0,
-) -> Tuple[str, float]:
+) -> tuple[str, float]:
     """Rerank crop scores by part compatibility and whole-image crop context."""
     if not crop_scores:
         return "unknown", 0.0
 
-    reranked_scores: Dict[str, float] = {crop_name: float(score) for crop_name, score in crop_scores.items()}
+    reranked_scores: dict[str, float] = {crop_name: float(score) for crop_name, score in crop_scores.items()}
     best_crop_raw, best_score_raw = max(reranked_scores.items(), key=lambda item: item[1])
 
     if part_scores:
@@ -362,7 +360,7 @@ def select_best_crop_with_fallback(
         second_best = sorted_crop_scores[-2] if len(sorted_crop_scores) > 1 else 0.0
         uncertainty = max(0.0, 1.0 - max(0.0, min(1.0, best_score_raw - second_best)))
 
-        reranked_with_parts: Dict[str, float] = {}
+        reranked_with_parts: dict[str, float] = {}
         for crop_name, base_score in reranked_scores.items():
             compatible_parts = compatible_parts_for_crop(crop_name, crop_part_compatibility, part_labels)
             compatible_part_score = 0.0

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any
 
 BEHAVIORAL_ACCEPTANCE_SCHEMA = "v1_adapter_behavioral_acceptance"
 BEHAVIORAL_DEV_REPORT_SCHEMA = "v1_adapter_behavioral_dev_report"

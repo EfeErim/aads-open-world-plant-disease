@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from aads.data.dataset_layout import IMAGE_EXTENSIONS, fingerprint_paths, normalize_class_name
 from aads.shared.json_utils import read_json, write_json
@@ -30,8 +30,8 @@ def materialize_grouped_runtime_dataset(
     part_name: str = "unspecified",
     artifact_root: Path,
     runtime_root: Path = DEFAULT_RUNTIME_ROOT,
-    ood_root: Optional[Path] = None,
-    oe_root: Optional[Path] = None,
+    ood_root: Path | None = None,
+    oe_root: Path | None = None,
     materialization_strategy: str = "auto",
 ) -> Path:
     manifest = read_json(artifact_root / "proposed_split_manifest.json", default={}, expect_type=dict)
@@ -43,10 +43,10 @@ def materialize_grouped_runtime_dataset(
     crop_root = Path(runtime_root) / dataset_key
     resolved_ood_root = Path(ood_root) if ood_root is not None else None
     resolved_oe_root = Path(oe_root) if oe_root is not None else None
-    ood_manifest: Optional[Dict[str, Any]] = None
-    oe_manifest: Optional[Dict[str, Any]] = None
-    ood_images: List[Path] = []
-    oe_images: List[Path] = []
+    ood_manifest: dict[str, Any] | None = None
+    oe_manifest: dict[str, Any] | None = None
+    ood_images: list[Path] = []
+    oe_images: list[Path] = []
     if resolved_ood_root is not None:
         if not resolved_ood_root.exists():
             raise FileNotFoundError(f"OOD root not found: {resolved_ood_root}")

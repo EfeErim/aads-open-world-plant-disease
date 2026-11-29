@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
-from typing import Any, Dict, Mapping, Optional, Sequence
+from typing import Any
 
 from aads.shared.coercion import optional_float
 from aads.training.services.metrics import compute_plan_metrics, load_plan_targets, validate_ood_metrics
@@ -39,11 +40,11 @@ def resolve_runtime_primary_score_method(value: Any) -> str:
 
 
 def compute_method_metrics_from_evaluation(
-    evaluation: Optional[EvaluationArtifactsPayload],
-) -> Dict[str, Dict[str, Optional[float]]]:
+    evaluation: EvaluationArtifactsPayload | None,
+) -> dict[str, dict[str, float | None]]:
     if evaluation is None or not evaluation.ood_labels:
         return {}
-    method_metrics: Dict[str, Dict[str, Optional[float]]] = {}
+    method_metrics: dict[str, dict[str, float | None]] = {}
     for method_name, scores in dict(evaluation.ood_scores_by_method or {}).items():
         score_values = list(scores)
         if not score_values:
@@ -65,7 +66,7 @@ def select_threshold_at_target_fpr(
     ood_labels: Sequence[int],
     ood_scores: Sequence[float],
     target_fpr: float,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     labels = [int(label) for label in list(ood_labels)]
     scores = [float(score) for score in list(ood_scores)]
     if len(labels) != len(scores):
@@ -98,11 +99,11 @@ def select_threshold_at_target_fpr(
 
 
 def build_real_ood_dev_selection(
-    evaluation: Optional[EvaluationArtifactsPayload],
+    evaluation: EvaluationArtifactsPayload | None,
     *,
     fallback: str = "ensemble",
     target_fpr: float = 0.05,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if evaluation is None or not evaluation.ood_labels or not evaluation.ood_scores_by_method:
         return {}
     method_metrics = compute_method_metrics_from_evaluation(evaluation)
@@ -124,11 +125,11 @@ def build_real_ood_dev_selection(
     }
 
 
-def _coerce_metric_mapping(value: Any) -> Dict[str, Any]:
+def _coerce_metric_mapping(value: Any) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
-def _resolve_method_details(method_metrics: Mapping[str, Any], method_name: str) -> Dict[str, Any]:
+def _resolve_method_details(method_metrics: Mapping[str, Any], method_name: str) -> dict[str, Any]:
     methods = _coerce_metric_mapping(method_metrics.get("methods"))
     if method_name in methods:
         details = _coerce_metric_mapping(methods.get(method_name))
@@ -154,7 +155,7 @@ def _resolve_method_details(method_metrics: Mapping[str, Any], method_name: str)
     }
 
 
-def _resolve_gate_eligibility(pooled_metrics: Dict[str, Any], explicit_value: Any) -> bool:
+def _resolve_gate_eligibility(pooled_metrics: dict[str, Any], explicit_value: Any) -> bool:
     if explicit_value is not None:
         return bool(explicit_value)
     if not pooled_metrics:
@@ -162,7 +163,7 @@ def _resolve_gate_eligibility(pooled_metrics: Dict[str, Any], explicit_value: An
     return bool(validate_ood_metrics(pooled_metrics, load_plan_targets(), require_ood=True).get("passed", False))
 
 
-def _resolve_robust_fpr(details: Dict[str, Any], pooled_metrics: Dict[str, Any]) -> Optional[float]:
+def _resolve_robust_fpr(details: dict[str, Any], pooled_metrics: dict[str, Any]) -> float | None:
     for key in ("worst_slice", "worst_fold"):
         robust_payload = _coerce_metric_mapping(details.get(key))
         metrics = _coerce_metric_mapping(robust_payload.get("metrics")) if robust_payload else {}
@@ -205,12 +206,12 @@ def select_best_ood_score_method(
 
 
 def apply_primary_score_method_to_evaluation(
-    evaluation: Optional[EvaluationArtifactsPayload],
+    evaluation: EvaluationArtifactsPayload | None,
     primary_score_method: str,
     *,
-    requested_primary_score_method: Optional[str] = None,
+    requested_primary_score_method: str | None = None,
     selection_source: str = "",
-) -> Optional[EvaluationArtifactsPayload]:
+) -> EvaluationArtifactsPayload | None:
     if evaluation is None:
         return None
     resolved_method = resolve_runtime_primary_score_method(primary_score_method)

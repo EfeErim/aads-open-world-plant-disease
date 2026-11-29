@@ -7,7 +7,6 @@ import argparse
 import json
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Dict, List
 
 from aads.data.dataset_layout import estimate_split_counts
 
@@ -32,10 +31,10 @@ def evaluate_layout(
     root: Path,
     min_classes: int = 1,
     min_images_per_class: int = 1,
-) -> Dict[str, object]:
-    errors: List[str] = []
-    warnings: List[str] = []
-    class_summaries: List[ClassSummary] = []
+) -> dict[str, object]:
+    errors: list[str] = []
+    warnings: list[str] = []
+    class_summaries: list[ClassSummary] = []
 
     if not root.exists():
         errors.append(f"Dataset root does not exist: {root}")

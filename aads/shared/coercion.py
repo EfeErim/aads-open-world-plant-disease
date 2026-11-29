@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any
 
 
 def coerce_float(value: Any, default: float = 0.0) -> float:
@@ -15,7 +15,7 @@ def coerce_float(value: Any, default: float = 0.0) -> float:
         return fallback
 
 
-def optional_float(value: Any) -> Optional[float]:
+def optional_float(value: Any) -> float | None:
     """Return ``value`` as a float, or None when it is missing, empty or not numeric."""
     if value is None:
         return None

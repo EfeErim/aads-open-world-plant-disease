@@ -5,10 +5,11 @@ from __future__ import annotations
 import csv
 import math
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from aads.data.dataset_release_runtime import DEFAULT_MATERIALIZED_DATASET_ROOT
 from aads.router.taxonomy_registry import SUPPORTED_SPLITS, artifact_sha256, now_utc_timestamp, split_target_id

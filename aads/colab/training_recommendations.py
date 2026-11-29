@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any
 
 from aads.shared.json_utils import read_json
 from aads.shared.string_utils import normalize_class_name
@@ -18,22 +18,22 @@ def _is_image(path: Path) -> bool:
     return path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
 
 
-def _count_split(root: Path, split_name: str) -> Dict[str, int]:
+def _count_split(root: Path, split_name: str) -> dict[str, int]:
     split_root = root / split_name
     if not split_root.is_dir():
         return {}
-    counts: Dict[str, int] = {}
+    counts: dict[str, int] = {}
     for class_dir in sorted((item for item in split_root.iterdir() if item.is_dir()), key=lambda item: item.name.lower()):
         class_name = normalize_class_name(class_dir.name)
         counts[class_name] = sum(1 for item in class_dir.rglob("*") if _is_image(item))
     return counts
 
 
-def _summarize_manifest_rows(rows: list[Any]) -> Dict[str, Any]:
+def _summarize_manifest_rows(rows: list[Any]) -> dict[str, Any]:
     synthetic_hint_count = 0
     eval_quality_risk_count = 0
     eval_ineligible_count = 0
-    family_assignment_counts: Dict[str, int] = {}
+    family_assignment_counts: dict[str, int] = {}
     for row in rows:
         if not isinstance(row, dict):
             continue
@@ -55,9 +55,9 @@ def _summarize_manifest_rows(rows: list[Any]) -> Dict[str, Any]:
     }
 
 
-def _manifest_class_counts(payload: Dict[str, Any]) -> Dict[str, int]:
+def _manifest_class_counts(payload: dict[str, Any]) -> dict[str, int]:
     classes = payload.get("classes", [])
-    counts: Dict[str, int] = {}
+    counts: dict[str, int] = {}
     if isinstance(classes, list):
         for entry in classes:
             if not isinstance(entry, dict):
@@ -120,7 +120,7 @@ def _coerce_like(reference: Any, value: Any) -> Any:
     return value
 
 
-def inspect_runtime_dataset(dataset_root: Path, ood_root: Path | str | None = None) -> Dict[str, Any]:
+def inspect_runtime_dataset(dataset_root: Path, ood_root: Path | str | None = None) -> dict[str, Any]:
     """Inspect the selected runtime dataset root for Notebook 2 validation."""
 
     resolved_root = Path(dataset_root).expanduser().resolve()
@@ -220,9 +220,9 @@ def inspect_runtime_dataset(dataset_root: Path, ood_root: Path | str | None = No
 
 
 def resolve_notebook_params(
-    base_params: Dict[str, Any],
-    manual_overrides: Dict[str, Any],
-) -> Dict[str, Any]:
+    base_params: dict[str, Any],
+    manual_overrides: dict[str, Any],
+) -> dict[str, Any]:
     """Resolve Notebook 2 parameters from visible values plus explicit manual overrides."""
 
     resolved = dict(base_params)

@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import logging
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Protocol, TypeAlias
+from typing import Any, Protocol, TypeAlias
 
 import torch
 from PIL import Image
@@ -43,9 +44,9 @@ ImageInput: TypeAlias = Image.Image | str | Path
 class RouterLike(Protocol):
     def load_models(self) -> None: ...
 
-    def analyze_image(self, image: ImageInput) -> RouterAnalysisResult | Dict[str, Any]: ...
+    def analyze_image(self, image: ImageInput) -> RouterAnalysisResult | dict[str, Any]: ...
 
-    def analyze_image_result(self, image: ImageInput) -> RouterAnalysisResult | Dict[str, Any]: ...
+    def analyze_image_result(self, image: ImageInput) -> RouterAnalysisResult | dict[str, Any]: ...
 
     def is_ready(self) -> bool: ...
 
@@ -64,12 +65,12 @@ class RouterAdapterRuntime:
 
     def __init__(
         self,
-        config: Optional[Dict[str, Any]] = None,
+        config: dict[str, Any] | None = None,
         *,
-        environment: Optional[str] = None,
+        environment: str | None = None,
         device: str = "cuda",
-        adapter_root: Optional[str | Path] = None,
-        status_callback: Optional[StatusCallback] = None,
+        adapter_root: str | Path | None = None,
+        status_callback: StatusCallback | None = None,
     ) -> None:
         self.config = dict(config or get_config(environment=environment))
         self.device = resolve_runtime_device(device)
@@ -84,7 +85,7 @@ class RouterAdapterRuntime:
         )
         # Every adapter carries its own DINOv3 ViT-L backbone, so the cache is bounded.
         self.max_cached_adapters = max(1, int(inference_cfg.get("max_cached_adapters", 2)))
-        self.router: Optional[RouterLike] = None
+        self.router: RouterLike | None = None
         self.adapters: OrderedDict[str, _CachedAdapter] = OrderedDict()
         self.status_callback = status_callback
 
@@ -101,7 +102,7 @@ class RouterAdapterRuntime:
         return IndependentCropAdapter(crop_name=crop_name, device=str(self.device))
 
     @staticmethod
-    def _adapter_cache_key(crop_name: str, part_name: Optional[str]) -> str:
+    def _adapter_cache_key(crop_name: str, part_name: str | None) -> str:
         return f"{normalize_adapter_name(crop_name)}::{normalize_adapter_name(part_name)}"
 
     def load_router(self) -> Any:
@@ -132,8 +133,8 @@ class RouterAdapterRuntime:
     def _resolve_adapter_dir(
         self,
         crop_name: str,
-        part_name: Optional[str] = None,
-        adapter_dir: Optional[str | Path] = None,
+        part_name: str | None = None,
+        adapter_dir: str | Path | None = None,
     ) -> Path:
         # Delegate discovery to shared adapter_discovery helpers
         return resolve_adapter_dir(
@@ -147,8 +148,8 @@ class RouterAdapterRuntime:
     def load_adapter(
         self,
         crop_name: str,
-        part_name: Optional[str] = None,
-        adapter_dir: Optional[str | Path] = None,
+        part_name: str | None = None,
+        adapter_dir: str | Path | None = None,
     ) -> IndependentCropAdapter:
         crop_key = str(crop_name).strip().lower()
         part_key = normalize_adapter_name(part_name) if part_name else None
@@ -227,13 +228,13 @@ class RouterAdapterRuntime:
             return float(quality_score)
         return float(getattr(detection, "crop_confidence", 0.0))
 
-    def _routing_runner_up(self, router_analysis: RouterAnalysisResult) -> tuple[Optional[str], Optional[float]]:
+    def _routing_runner_up(self, router_analysis: RouterAnalysisResult) -> tuple[str | None, float | None]:
         primary = router_analysis.primary_detection
         if primary is None:
             return None, None
         primary_crop = str(primary.crop or "").strip().lower()
-        best_crop: Optional[str] = None
-        best_score: Optional[float] = None
+        best_crop: str | None = None
+        best_score: float | None = None
         for detection in list(router_analysis.detections or []):
             candidate_crop = str(getattr(detection, "crop", "") or "").strip().lower()
             if not candidate_crop or candidate_crop == primary_crop:
@@ -272,7 +273,7 @@ class RouterAdapterRuntime:
         return f"Router uncertainty gate rejected crop='{primary.crop}': " + "; ".join(reasons)
 
     @staticmethod
-    def _crop_hint_agreement_message(*, crop_hint: str, router_crop: Optional[str]) -> str:
+    def _crop_hint_agreement_message(*, crop_hint: str, router_crop: str | None) -> str:
         resolved_hint = str(crop_hint or "").strip().lower()
         resolved_router_crop = str(router_crop or "").strip().lower()
         if not resolved_router_crop or resolved_router_crop == "unknown":
@@ -291,8 +292,8 @@ class RouterAdapterRuntime:
         self,
         image: Image.Image,
         *,
-        requested_part: Optional[str],
-    ) -> Optional[InputGuardAnalysis]:
+        requested_part: str | None,
+    ) -> InputGuardAnalysis | None:
         if not self.input_guard_enabled:
             return None
         router = self.load_router()
@@ -313,8 +314,8 @@ class RouterAdapterRuntime:
     def predict_result(
         self,
         image: ImageInput,
-        crop_hint: Optional[str] = None,
-        part_hint: Optional[str] = None,
+        crop_hint: str | None = None,
+        part_hint: str | None = None,
         return_ood: bool = True,
         trust_crop_hint: bool = False,
     ) -> InferenceResult:
@@ -330,7 +331,7 @@ class RouterAdapterRuntime:
         trusted_hint_skip = bool(crop_name and trust_crop_hint)
         router_confidence = 1.0 if crop_name else 0.0
         router_analysis: RouterAnalysisResult
-        input_guard: Optional[InputGuardAnalysis] = None
+        input_guard: InputGuardAnalysis | None = None
 
         if trusted_hint_skip:
             trusted_crop_name = str(crop_name or "").strip().lower()
@@ -491,11 +492,11 @@ class RouterAdapterRuntime:
     def predict(
         self,
         image: Any,
-        crop_hint: Optional[str] = None,
-        part_hint: Optional[str] = None,
+        crop_hint: str | None = None,
+        part_hint: str | None = None,
         return_ood: bool = True,
         trust_crop_hint: bool = False,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return self.predict_result(
             image,
             crop_hint=crop_hint,

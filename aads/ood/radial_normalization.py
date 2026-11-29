@@ -9,8 +9,6 @@ Reference: Mahalanobis++ dissection — tunable radial geometry for OOD detectio
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
-
 import torch
 
 
@@ -36,8 +34,8 @@ def radial_l2_normalize(features: torch.Tensor, beta: float) -> torch.Tensor:
 def _mahalanobis_separability(
     features: torch.Tensor,
     labels: torch.Tensor,
-    var: Dict[int, torch.Tensor],
-    means: Dict[int, torch.Tensor],
+    var: dict[int, torch.Tensor],
+    means: dict[int, torch.Tensor],
 ) -> float:
     """Compute OOD separability score as ratio of inter-class to intra-class Mahalanobis spread.
 
@@ -89,7 +87,7 @@ def _mahalanobis_separability(
 def auto_tune_beta(
     features: torch.Tensor,
     labels: torch.Tensor,
-    beta_range: Tuple[float, float] = (0.5, 2.0),
+    beta_range: tuple[float, float] = (0.5, 2.0),
     beta_steps: int = 16,
 ) -> float:
     """Grid-search for the optimal β that maximizes Mahalanobis OOD separability.
@@ -124,8 +122,8 @@ def auto_tune_beta(
         normed = radial_l2_normalize(features, beta)
 
         # Compute per-class mean and variance on normalized features
-        means: Dict[int, torch.Tensor] = {}
-        variances: Dict[int, torch.Tensor] = {}
+        means: dict[int, torch.Tensor] = {}
+        variances: dict[int, torch.Tensor] = {}
         for class_id in unique_classes:
             class_id = int(class_id)
             mask = labels == class_id

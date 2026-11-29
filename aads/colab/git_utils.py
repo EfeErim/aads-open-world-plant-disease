@@ -8,8 +8,9 @@ import os
 import re
 import shutil
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 SENSITIVE_TEXT_SUFFIXES = {".json", ".jsonl", ".log", ".md", ".txt", ".yaml", ".yml", ".csv", ".ini"}
@@ -90,7 +91,7 @@ def _redact_secret(value: str, secret: str) -> str:
     return redacted
 
 
-def _redact_possible_tokens(value: str, secret: Optional[str] = None) -> str:
+def _redact_possible_tokens(value: str, secret: str | None = None) -> str:
     redacted = _redact_secret(str(value or ""), str(secret or ""))
     redacted = re.sub(r"\bgh[pousr]_[A-Za-z0-9_]{10,}\b", "<redacted>", redacted)
     redacted = re.sub(r"\bgithub_pat_[A-Za-z0-9_]{10,}\b", "<redacted>", redacted)
@@ -216,7 +217,7 @@ def _should_exclude_run_file_from_push(path: Path, *, run_dir: Path) -> tuple[bo
 def _run_capture(
     args: list[str],
     *,
-    cwd: Optional[Path] = None,
+    cwd: Path | None = None,
     timeout_sec: float = 30.0,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
@@ -319,7 +320,7 @@ def _run_git_push_with_token(*, repo: Path, remote_url: str, token: str, branch:
         )
 
 
-def build_repo_access_url(repo_url: str, token: Optional[str]) -> str:
+def build_repo_access_url(repo_url: str, token: str | None) -> str:
     """Return an HTTPS clone URL carrying ``token``; non-HTTPS URLs and empty tokens pass through."""
     cleaned_url = str(repo_url or "").strip()
     if not cleaned_url or not token:
@@ -335,7 +336,7 @@ def mirror_path_to_repo(
     destination_path: str | Path,
     *,
     exclude_dir_names: tuple[str, ...] = ("checkpoints",),
-) -> Optional[Path]:
+) -> Path | None:
     """Copy a file or directory tree into the repo, optionally skipping directories by name."""
     source = Path(source_path).expanduser()
     if not source.exists():
@@ -368,7 +369,7 @@ def mirror_path_to_repo(
 def mirror_checkpoint_state_to_repo(
     source_root: str | Path,
     destination_root: str | Path,
-) -> Optional[Path]:
+) -> Path | None:
     """Copy checkpoint metadata plus the mirrored best checkpoint only."""
     source = Path(source_root).expanduser()
     if not source.exists():

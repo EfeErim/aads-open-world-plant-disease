@@ -19,8 +19,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Iterable, Sequence
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any
 
 import numpy as np
 
@@ -51,7 +52,7 @@ def knn_distance(query: np.ndarray, bank: np.ndarray, k: int = KNN_K) -> np.ndar
     return np.partition(distances, k - 1, axis=1)[:, k - 1]
 
 
-def ood_scores_from_logits(logits: np.ndarray) -> Dict[str, np.ndarray]:
+def ood_scores_from_logits(logits: np.ndarray) -> dict[str, np.ndarray]:
     """Scores where larger means more likely OOD."""
     logits = np.asarray(logits, dtype=np.float64)
     max_logit = logits.max(axis=1)
@@ -63,7 +64,7 @@ def ood_scores_from_logits(logits: np.ndarray) -> Dict[str, np.ndarray]:
     }
 
 
-def ood_auroc(id_scores: Sequence[float], ood_scores: Sequence[float]) -> Optional[float]:
+def ood_auroc(id_scores: Sequence[float], ood_scores: Sequence[float]) -> float | None:
     """AUROC with OOD as the positive class; ties count half."""
     id_arr = np.asarray(id_scores, dtype=np.float64)
     ood_arr = np.asarray(ood_scores, dtype=np.float64)
@@ -74,7 +75,7 @@ def ood_auroc(id_scores: Sequence[float], ood_scores: Sequence[float]) -> Option
     return float((greater + 0.5 * ties) / (id_arr.size * ood_arr.size))
 
 
-def selective_risk_metrics(confidence: Sequence[float], correct: Sequence[bool]) -> Dict[str, float]:
+def selective_risk_metrics(confidence: Sequence[float], correct: Sequence[bool]) -> dict[str, float]:
     """AURC and AUGRC from accepting samples in order of decreasing confidence.
 
     At coverage i/n, selective risk is errors/i among accepted samples and generalized risk is errors/n
@@ -95,7 +96,7 @@ def selective_risk_metrics(confidence: Sequence[float], correct: Sequence[bool])
     }
 
 
-def classification_metrics(y_true: Sequence[int], y_pred: Sequence[int]) -> Dict[str, float]:
+def classification_metrics(y_true: Sequence[int], y_pred: Sequence[int]) -> dict[str, float]:
     from sklearn.metrics import balanced_accuracy_score, f1_score
 
     true = np.asarray(y_true)
@@ -125,7 +126,7 @@ def evaluate_probe(
     test_labels: np.ndarray,
     ood_features: np.ndarray,
     knn_k: int = KNN_K,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     test_logits = probe.decision_function(test_features)
     ood_logits = probe.decision_function(ood_features)
     if test_logits.ndim == 1:  # binary LogisticRegression returns one margin per sample
@@ -157,9 +158,9 @@ def evaluate_probe(
 
 
 def evaluate_adapter_rows(
-    test_rows: Sequence[Dict[str, Any]],
-    ood_rows: Sequence[Dict[str, Any]],
-) -> Dict[str, Any]:
+    test_rows: Sequence[dict[str, Any]],
+    ood_rows: Sequence[dict[str, Any]],
+) -> dict[str, Any]:
     """Summarize per-sample adapter outputs (``label``, ``prediction``, ``confidence``, ``primary_score``)."""
     labels = [int(row["label"]) for row in test_rows]
     predictions = [int(row["prediction"]) for row in test_rows]
@@ -176,7 +177,7 @@ def evaluate_adapter_rows(
     }
 
 
-def _iter_batches(loader: Iterable[Dict[str, Any]]) -> Iterable[tuple[Any, Any]]:
+def _iter_batches(loader: Iterable[dict[str, Any]]) -> Iterable[tuple[Any, Any]]:
     for batch in loader:
         yield batch["images"], batch["labels"]
 
@@ -185,8 +186,8 @@ def extract_backbone_features(model: Any, loader: Any, device: str) -> tuple[np.
     """Pooled (CLS) features of the frozen backbone, fp32, as the adapters see them before LoRA."""
     import torch
 
-    features: List[np.ndarray] = []
-    labels: List[np.ndarray] = []
+    features: list[np.ndarray] = []
+    labels: list[np.ndarray] = []
     with torch.inference_mode():
         for images, batch_labels in _iter_batches(loader):
             output = model(pixel_values=images.to(device))
@@ -200,10 +201,10 @@ def extract_backbone_features(model: Any, loader: Any, device: str) -> tuple[np.
     return np.concatenate(features), np.concatenate(labels)
 
 
-def score_adapter(adapter: Any, loader: Any, class_names: Sequence[str]) -> List[Dict[str, Any]]:
+def score_adapter(adapter: Any, loader: Any, class_names: Sequence[str]) -> list[dict[str, Any]]:
     """Run a released adapter over a loader; labels and predictions use the loader's class order."""
     index_by_name = {name: index for index, name in enumerate(class_names)}
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for images, batch_labels in _iter_batches(loader):
         for label, payload in zip(batch_labels.tolist(), adapter.predict_batch_with_ood(images)):
             disease = dict(payload.get("disease") or {})
@@ -220,7 +221,7 @@ def score_adapter(adapter: Any, loader: Any, class_names: Sequence[str]) -> List
     return rows
 
 
-def _strip_rows(result: Dict[str, Any]) -> Dict[str, Any]:
+def _strip_rows(result: dict[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in result.items() if key != "rows"}
 
 
@@ -229,12 +230,12 @@ def run(
     dataset_root: Path,
     target: str,
     output_dir: Path,
-    adapter_dir: Optional[Path],
+    adapter_dir: Path | None,
     device: str,
     backbone: str = DEFAULT_BACKBONE,
     batch_size: int = 32,
     num_workers: int = 2,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     from transformers import AutoModel
 
     from aads.data.loaders import create_training_loaders
@@ -263,7 +264,7 @@ def run(
         probe, train_features=train_x, test_features=test_x, test_labels=test_y, ood_features=ood_x
     )
 
-    adapter_result: Optional[Dict[str, Any]] = None
+    adapter_result: dict[str, Any] | None = None
     if adapter_dir is not None:
         from aads.adapter.independent_crop_adapter import IndependentCropAdapter
 
@@ -292,7 +293,7 @@ def run(
     return summary
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dataset-root", type=Path, required=True, help="Directory that contains <target>/")
     parser.add_argument("--target", required=True, help="Runtime dataset target, for example tomato__leaf")

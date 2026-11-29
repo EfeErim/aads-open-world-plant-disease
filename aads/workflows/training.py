@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Protocol, Sequence
+from typing import Any, Protocol
 
 from aads.adapter.independent_crop_adapter import IndependentCropAdapter
 from aads.core.config_manager import get_config
@@ -68,7 +69,7 @@ from aads.workflows.stages import (
 
 logger = logging.getLogger(__name__)
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 Observer = Callable[[JsonDict], None]
 
 
@@ -83,11 +84,11 @@ class CheckpointManager(Protocol):
         reason: str,
         run_id: str,
         mark_best: bool = False,
-        val_loss: Optional[float] = None,
-    ) -> Dict[str, Any]: ...
+        val_loss: float | None = None,
+    ) -> dict[str, Any]: ...
 
 
-def _last_history_value(history_payload: Dict[str, Any], key: str) -> Optional[float]:
+def _last_history_value(history_payload: dict[str, Any], key: str) -> float | None:
     values = history_payload.get(key, [])
     if not isinstance(values, list) or not values:
         return None
@@ -107,12 +108,12 @@ _FINAL_HISTORY_METRICS = (
 )
 
 
-def _collect_final_metrics(history_payload: Dict[str, Any]) -> Dict[str, float]:
+def _collect_final_metrics(history_payload: dict[str, Any]) -> dict[str, float]:
     final_metrics = {key: _last_history_value(history_payload, key) for key in _FINAL_HISTORY_METRICS}
     return {key: value for key, value in final_metrics.items() if value is not None}
 
 
-def _evaluation_metrics_summary(evaluation_payload: Any) -> Dict[str, float]:
+def _evaluation_metrics_summary(evaluation_payload: Any) -> dict[str, float]:
     report = getattr(evaluation_payload, "report", None)
     if report is None:
         return {}
@@ -144,11 +145,11 @@ def _resolve_ood_method_comparison_from_artifacts(artifacts: JsonDict) -> JsonDi
 
 def _build_ood_method_comparison_context(
     *,
-    authoritative_artifacts: Dict[str, Any],
+    authoritative_artifacts: dict[str, Any],
     ood_evidence_source: str,
-    ood_benchmark: Dict[str, Any],
-) -> Dict[str, Any]:
-    comparison: Dict[str, Any] = {}
+    ood_benchmark: dict[str, Any],
+) -> dict[str, Any]:
+    comparison: dict[str, Any] = {}
     if str(ood_evidence_source or "") == "held_out_benchmark":
         comparison = dict(ood_benchmark.get("method_comparison", {})) if isinstance(ood_benchmark, dict) else {}
         if not comparison and isinstance(ood_benchmark, dict):
@@ -170,10 +171,10 @@ def _build_ood_method_comparison_context(
     if not comparison:
         return {}
     method_payloads = dict(comparison.get("methods", {})) if isinstance(comparison.get("methods"), dict) else {}
-    summarized_methods: Dict[str, Any] = {}
+    summarized_methods: dict[str, Any] = {}
     for method_name, payload in method_payloads.items():
         details = dict(payload or {}) if isinstance(payload, dict) else {}
-        summary_payload: Dict[str, Any] = {
+        summary_payload: dict[str, Any] = {
             "pooled_metrics": dict(details.get("pooled_metrics", {}))
             if isinstance(details.get("pooled_metrics"), dict)
             else {},
@@ -205,20 +206,20 @@ class TrainingWorkflowResult:
     run_id: str
     crop_name: str
     part_name: str
-    class_names: List[str]
-    history: Dict[str, Any]
-    loader_sizes: Dict[str, int]
+    class_names: list[str]
+    history: dict[str, Any]
+    loader_sizes: dict[str, int]
     adapter_dir: Path
-    artifact_dir: Optional[Path] = None
-    artifacts: Dict[str, Any] = field(default_factory=dict)
-    ood_calibration: Dict[str, Any] = field(default_factory=dict)
-    checkpoint_records: List[Dict[str, Any]] = field(default_factory=list)
+    artifact_dir: Path | None = None
+    artifacts: dict[str, Any] = field(default_factory=dict)
+    ood_calibration: dict[str, Any] = field(default_factory=dict)
+    checkpoint_records: list[dict[str, Any]] = field(default_factory=list)
     ood_evidence_source: str = ""
-    ood_benchmark: Dict[str, Any] = field(default_factory=dict)
-    behavioral_acceptance: Dict[str, Any] = field(default_factory=dict)
-    production_readiness: Dict[str, Any] = field(default_factory=dict)
+    ood_benchmark: dict[str, Any] = field(default_factory=dict)
+    behavioral_acceptance: dict[str, Any] = field(default_factory=dict)
+    production_readiness: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "run_id": self.run_id,
             "crop_name": self.crop_name,
@@ -243,7 +244,7 @@ class _PrimaryScoreSelectionStage:
     requested_method: str
     selected_method: str
     selection_source: str
-    selection_metadata: Dict[str, Any] = field(default_factory=dict)
+    selection_metadata: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -251,14 +252,14 @@ class _TrainedModel:
     """The trainer after the main session and the optional classifier rebalance."""
 
     trainer: Any
-    history: Dict[str, Any]
+    history: dict[str, Any]
     best_state_restored: bool
     calibration_split_name: str
     calibration_loader: Any
-    ood_calibration: Dict[str, Any]
-    split_evaluations: Dict[str, Any]
-    classifier_rebalance: Dict[str, Any]
-    artifacts: Dict[str, Any]
+    ood_calibration: dict[str, Any]
+    split_evaluations: dict[str, Any]
+    classifier_rebalance: dict[str, Any]
+    artifacts: dict[str, Any]
 
 
 @dataclass
@@ -267,23 +268,23 @@ class _OodEvidence:
 
     primary_score: _PrimaryScoreSelectionStage
     source: str
-    metrics: Dict[str, Any]
-    benchmark: Dict[str, Any]
-    validation_artifacts: Dict[str, Any]
-    test_artifacts: Dict[str, Any]
+    metrics: dict[str, Any]
+    benchmark: dict[str, Any]
+    validation_artifacts: dict[str, Any]
+    test_artifacts: dict[str, Any]
     authoritative_split: str
-    authoritative_artifacts: Dict[str, Any]
+    authoritative_artifacts: dict[str, Any]
     authoritative_evaluation: Any
-    method_comparison: Dict[str, Any]
+    method_comparison: dict[str, Any]
 
 
 def _resolve_dataset_lineage(
-    dataset_lineage: Optional[Mapping[str, Any]],
+    dataset_lineage: Mapping[str, Any] | None,
     *,
     runtime_crop_root: Path,
     runtime_dataset_key: str,
     runtime_manifest_context: Mapping[str, Any],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Return the caller's lineage, or a local one, after checking it matches the resolved runtime dataset."""
     runtime_manifest_path = runtime_crop_root / "split_manifest.json"
     split_manifest_context = dict(runtime_manifest_context.get("split_manifest.json", {}))
@@ -308,7 +309,7 @@ def _resolve_dataset_lineage(
     return resolved_dataset_lineage
 
 
-def _split_metric_summaries(split_evaluations: Mapping[str, Any]) -> Dict[str, Any]:
+def _split_metric_summaries(split_evaluations: Mapping[str, Any]) -> dict[str, Any]:
     return {
         split_name: _evaluation_metrics_summary(payload)
         for split_name, payload in split_evaluations.items()
@@ -318,7 +319,7 @@ def _split_metric_summaries(split_evaluations: Mapping[str, Any]) -> Dict[str, A
 
 def _classifier_rebalance_context(
     training_cfg: Mapping[str, Any], split_evaluations: Mapping[str, Any]
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     classifier_rebalance_cfg = dict(training_cfg.get("classifier_rebalance", {}))
     return {
         "enabled": bool(classifier_rebalance_cfg.get("enabled", False)),
@@ -362,14 +363,14 @@ def _persist_production_readiness(
     authoritative_artifacts: Any,
     authoritative_split: str,
     ood_evidence_source: str,
-    ood_evidence_metrics: Dict[str, Any],
-    gate_targets: Dict[str, Any],
-    readiness_context: Dict[str, Any],
+    ood_evidence_metrics: dict[str, Any],
+    gate_targets: dict[str, Any],
+    readiness_context: dict[str, Any],
     require_ood: bool,
     run_id: str,
     crop_name: str,
     telemetry: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     readiness_artifacts = persist_production_readiness_artifact(
         artifact_root=artifact_dir,
         classification_metric_gate=(
@@ -412,7 +413,7 @@ def _persist_behavioral_acceptance(
     crop_name: str,
     part_name: str,
     telemetry: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     behavioral_artifacts = persist_behavioral_acceptance_artifact(
         artifact_root=artifact_dir,
         classification_metrics=(
@@ -453,13 +454,13 @@ def _persist_behavioral_acceptance(
 def _persist_traceability(
     artifact_dir: Path,
     *,
-    summary_payload: Dict[str, Any],
-    run_context_payload: Dict[str, Any],
-    production_readiness: Dict[str, Any],
+    summary_payload: dict[str, Any],
+    run_context_payload: dict[str, Any],
+    production_readiness: dict[str, Any],
     authoritative_artifacts: Any,
     created_at: str,
     telemetry: Any,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Write the experiment manifest and optimization record that index this run."""
     experiment_manifest = build_experiment_manifest(
         summary_payload=summary_payload,
@@ -487,7 +488,7 @@ def _persist_traceability(
     )
 
 
-def _split_class_counts(run_setup: TrainingRunSetup) -> Dict[str, Dict[str, int]]:
+def _split_class_counts(run_setup: TrainingRunSetup) -> dict[str, dict[str, int]]:
     return {
         str(split_name): {str(class_name): int(count) for class_name, count in counts.items()}
         for split_name, counts in run_setup.split_class_counts.items()
@@ -500,8 +501,8 @@ class TrainingWorkflow:
     def __init__(
         self,
         *,
-        config: Optional[Dict[str, Any]] = None,
-        environment: Optional[str] = "colab",
+        config: dict[str, Any] | None = None,
+        environment: str | None = "colab",
         device: str = "cuda",
     ) -> None:
         self.config = dict(config or get_config(environment=environment))
@@ -513,12 +514,12 @@ class TrainingWorkflow:
         adapter: IndependentCropAdapter,
         run_id: str,
         telemetry: Any,
-        checkpoint_manager: Optional[CheckpointManager],
-        batch_recorder: Optional[BatchMetricsRecorder],
-        checkpoint_records: List[JsonDict],
+        checkpoint_manager: CheckpointManager | None,
+        batch_recorder: BatchMetricsRecorder | None,
+        checkpoint_records: list[JsonDict],
         session_holder: JsonDict,
     ) -> Observer:
-        def _workflow_observer(event: Dict[str, Any]) -> None:
+        def _workflow_observer(event: dict[str, Any]) -> None:
             event_type = str(event.get("event_type", "training_event"))
             payload = dict(event.get("payload", {}))
             if event_type == "batch_end" and batch_recorder is not None:
@@ -565,21 +566,21 @@ class TrainingWorkflow:
         *,
         adapter: IndependentCropAdapter,
         loaders: JsonDict,
-        num_epochs: Optional[int],
+        num_epochs: int | None,
         colab_cfg: JsonDict,
         run_id: str,
         telemetry: Any,
-        checkpoint_manager: Optional[CheckpointManager],
-        observers: Optional[Iterable[Observer]],
-        stop_policy: Optional[Callable[[], bool]],
-        checkpoint_every_n_steps: Optional[int],
-        checkpoint_on_exception: Optional[bool],
-        validation_every_n_epochs: Optional[int],
+        checkpoint_manager: CheckpointManager | None,
+        observers: Iterable[Observer] | None,
+        stop_policy: Callable[[], bool] | None,
+        checkpoint_every_n_steps: int | None,
+        checkpoint_on_exception: bool | None,
+        validation_every_n_epochs: int | None,
         artifact_dir: Path,
-    ) -> tuple[Any, BatchMetricsRecorder, List[JsonDict]]:
+    ) -> tuple[Any, BatchMetricsRecorder, list[JsonDict]]:
         batch_recorder = BatchMetricsRecorder(artifact_root=artifact_dir)
-        checkpoint_records: List[JsonDict] = []
-        session_observers: List[Observer] = list(observers or [])
+        checkpoint_records: list[JsonDict] = []
+        session_observers: list[Observer] = list(observers or [])
         session_holder: JsonDict = {}
         session_observers.append(
             self._build_workflow_observer(
@@ -619,7 +620,7 @@ class TrainingWorkflow:
         return session, batch_recorder, checkpoint_records
 
     @staticmethod
-    def _configure_optional_training_pools(*, trainer: Any, loaders: Dict[str, Any]) -> None:
+    def _configure_optional_training_pools(*, trainer: Any, loaders: dict[str, Any]) -> None:
         if trainer is None:
             return
         set_oe_loader = getattr(trainer, "set_oe_loader", None)
@@ -627,7 +628,7 @@ class TrainingWorkflow:
             set_oe_loader(loaders.get("oe"))
 
     @staticmethod
-    def _build_oe_context(*, trainer: Any, loaders: Dict[str, Any]) -> Dict[str, Any]:
+    def _build_oe_context(*, trainer: Any, loaders: dict[str, Any]) -> dict[str, Any]:
         if trainer is None:
             return {}
         config = getattr(trainer, "config", None)
@@ -660,8 +661,8 @@ class TrainingWorkflow:
         cls,
         *,
         trainer: Any,
-        loaders: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        loaders: dict[str, Any],
+    ) -> dict[str, Any]:
         return {
             split_name: cls._evaluate_split(trainer=trainer, loader=loaders.get(split_name), ood_loader=loaders.get("ood"))
             for split_name in ("val", "test")
@@ -671,11 +672,11 @@ class TrainingWorkflow:
         self,
         *,
         trainer: Any,
-        loaders: Dict[str, Any],
+        loaders: dict[str, Any],
         requested_method: str,
         fallback_method: str,
         target_fpr: float,
-    ) -> Optional[_PrimaryScoreSelectionStage]:
+    ) -> _PrimaryScoreSelectionStage | None:
         selection = select_and_apply_real_ood_dev_policy(
             trainer=trainer,
             loaders=loaders,
@@ -699,14 +700,14 @@ class TrainingWorkflow:
         self,
         *,
         crop_name: str,
-        detected_classes: List[str],
-        loaders: Dict[str, Any],
+        detected_classes: list[str],
+        loaders: dict[str, Any],
         artifact_dir: Path,
         run_id: str,
-        num_epochs: Optional[int],
+        num_epochs: int | None,
         telemetry: Any,
         min_classes: int,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         _emit_event(
             telemetry,
             "ood_benchmark_planned",
@@ -746,12 +747,12 @@ class TrainingWorkflow:
         self,
         *,
         trainer: Any,
-        loaders: Dict[str, Any],
-        ood_cfg: Dict[str, Any],
-        gate_targets: Dict[str, Any],
+        loaders: dict[str, Any],
+        ood_cfg: dict[str, Any],
+        gate_targets: dict[str, Any],
         real_ood_present: bool,
-        split_evaluations: Dict[str, Any],
-    ) -> tuple[_PrimaryScoreSelectionStage, Dict[str, Any]]:
+        split_evaluations: dict[str, Any],
+    ) -> tuple[_PrimaryScoreSelectionStage, dict[str, Any]]:
         """Apply the configured OOD score; with real OOD data and ``auto``, pick it on the OOD dev split."""
         primary_score_stage = _PrimaryScoreSelectionStage(
             requested_method=normalize_requested_primary_score_method(
@@ -854,9 +855,9 @@ class TrainingWorkflow:
         run_setup: TrainingRunSetup,
         crop_name: str,
         artifact_dir: Path,
-        num_epochs: Optional[int],
+        num_epochs: int | None,
         telemetry: Any,
-        gate_targets: Dict[str, Any],
+        gate_targets: dict[str, Any],
         gate_auxiliary_ood_diagnostics: bool,
     ) -> _OodEvidence:
         """Choose the OOD score and persist per-split evaluations.
@@ -877,7 +878,7 @@ class TrainingWorkflow:
             split_evaluations=trained.split_evaluations,
         )
 
-        benchmark: Dict[str, Any] = {}
+        benchmark: dict[str, Any] = {}
         if not real_ood_present:
             benchmark = self._run_ood_benchmark(
                 crop_name=crop_name,
@@ -965,12 +966,12 @@ class TrainingWorkflow:
         output_dir: Path,
         artifact_dir: Path,
         adapter_dir: Any,
-        manifest_context: Dict[str, Any],
-        dataset_lineage: Dict[str, Any],
-        oe_context: Dict[str, Any],
-        production_readiness: Dict[str, Any],
-        behavioral_acceptance: Dict[str, Any],
-    ) -> Dict[str, Any]:
+        manifest_context: dict[str, Any],
+        dataset_lineage: dict[str, Any],
+        oe_context: dict[str, Any],
+        production_readiness: dict[str, Any],
+        behavioral_acceptance: dict[str, Any],
+    ) -> dict[str, Any]:
         primary_score = evidence.primary_score
         return {
             "schema_version": "v1_training_run_context",
@@ -1023,25 +1024,25 @@ class TrainingWorkflow:
         self,
         *,
         crop_name: str,
-        part_name: Optional[str] = None,
+        part_name: str | None = None,
         data_dir: str | Path,
         output_dir: str | Path,
-        class_names: Optional[Sequence[str]] = None,
-        num_epochs: Optional[int] = None,
-        num_workers: Optional[int] = None,
-        pin_memory: Optional[bool] = None,
+        class_names: Sequence[str] | None = None,
+        num_epochs: int | None = None,
+        num_workers: int | None = None,
+        pin_memory: bool | None = None,
         use_cache: bool = True,
-        checkpoint_manager: Optional[CheckpointManager] = None,
+        checkpoint_manager: CheckpointManager | None = None,
         telemetry: Any = None,
-        observers: Optional[Iterable[Observer]] = None,
-        stop_policy: Optional[Callable[[], bool]] = None,
-        checkpoint_every_n_steps: Optional[int] = None,
-        checkpoint_on_exception: Optional[bool] = None,
-        validation_every_n_epochs: Optional[int] = None,
-        sampler: Optional[str] = None,
-        error_policy: Optional[str] = None,
+        observers: Iterable[Observer] | None = None,
+        stop_policy: Callable[[], bool] | None = None,
+        checkpoint_every_n_steps: int | None = None,
+        checkpoint_on_exception: bool | None = None,
+        validation_every_n_epochs: int | None = None,
+        sampler: str | None = None,
+        error_policy: str | None = None,
         run_id: str = "",
-        dataset_lineage: Optional[Mapping[str, Any]] = None,
+        dataset_lineage: Mapping[str, Any] | None = None,
         require_immutable_dataset_lineage: bool = False,
     ) -> TrainingWorkflowResult:
         crop_name = str(crop_name).strip().lower()

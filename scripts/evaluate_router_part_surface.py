@@ -5,8 +5,9 @@ from __future__ import annotations
 
 import argparse
 import json
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any
 
 from PIL import Image
 
@@ -18,8 +19,8 @@ from aads.shared.contracts import RouterAnalysisResult
 from scripts.evaluate_router_surface import is_image_path, parse_grid
 
 
-def discover_eval_samples(root: Path) -> List[Dict[str, Any]]:
-    samples: List[Dict[str, Any]] = []
+def discover_eval_samples(root: Path) -> list[dict[str, Any]]:
+    samples: list[dict[str, Any]] = []
     for crop_dir in sorted(path for path in root.iterdir() if path.is_dir()):
         expected_crop = str(crop_dir.name).strip().lower()
         for part_dir in sorted(path for path in crop_dir.iterdir() if path.is_dir()):
@@ -41,8 +42,8 @@ def sample_from_analysis(
     expected_crop: str,
     expected_part: str,
     analysis: RouterAnalysisResult,
-    compatible_parts: List[str],
-) -> Dict[str, Any]:
+    compatible_parts: list[str],
+) -> dict[str, Any]:
     detection = analysis.primary_detection
     detection_payload = {} if detection is None else detection.to_dict()
     predicted_crop = str(detection_payload.get("crop", "unknown") or "unknown").strip().lower()
@@ -73,7 +74,7 @@ def sample_from_analysis(
 
 
 def simulate_thresholded_part_prediction(
-    sample: Dict[str, Any],
+    sample: dict[str, Any],
     *,
     min_confidence: float,
     margin_threshold: float,
@@ -96,7 +97,7 @@ def simulate_thresholded_part_prediction(
     return raw_part_label
 
 
-def summarize_predictions(samples: Iterable[Dict[str, Any]], *, predicted_key: str = "predicted_part") -> Dict[str, Any]:
+def summarize_predictions(samples: Iterable[dict[str, Any]], *, predicted_key: str = "predicted_part") -> dict[str, Any]:
     rows = list(samples)
     sample_count = len(rows)
     if sample_count <= 0:
@@ -113,7 +114,7 @@ def summarize_predictions(samples: Iterable[Dict[str, Any]], *, predicted_key: s
     predicted_non_unknown = 0
     unknown_count = 0
     unsupported_part_emission = 0
-    confusion_matrix: Dict[str, Dict[str, int]] = {}
+    confusion_matrix: dict[str, dict[str, int]] = {}
     for sample in rows:
         expected_part = str(sample["expected_part"])
         predicted_part = normalize_part_label(sample.get(predicted_key, "unknown")) or "unknown"
@@ -149,14 +150,14 @@ def summarize_predictions(samples: Iterable[Dict[str, Any]], *, predicted_key: s
 
 
 def sweep_part_thresholds(
-    samples: List[Dict[str, Any]],
+    samples: list[dict[str, Any]],
     *,
-    min_confidence_grid: List[float],
-    margin_grid: List[float],
+    min_confidence_grid: list[float],
+    margin_grid: list[float],
     unknown_label: str = "unknown",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     crop_correct_samples = [sample for sample in samples if bool(sample.get("crop_correct", False))]
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for min_confidence in min_confidence_grid:
         for margin_threshold in margin_grid:
             simulated_samples = []
@@ -198,12 +199,12 @@ def sweep_part_thresholds(
     }
 
 
-def build_risk_coverage_report(samples: List[Dict[str, Any]], threshold_rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+def build_risk_coverage_report(samples: list[dict[str, Any]], threshold_rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize crop+part risk/coverage from the available router-part evidence."""
     sample_count = len(samples)
     crop_correct_count = sum(1 for sample in samples if bool(sample.get("crop_correct", False)))
     crop_mismatch_count = sample_count - crop_correct_count
-    coverage_rows: List[Dict[str, Any]] = []
+    coverage_rows: list[dict[str, Any]] = []
     for row in threshold_rows:
         accepted = int(round((1.0 - float(row.get("abstention_rate", 0.0))) * int(row.get("sample_count", 0))))
         precision = float(row.get("non_unknown_precision", 0.0))
@@ -248,9 +249,9 @@ def evaluate_router_part_surface(
     *,
     config_env: str | None = "colab",
     device: str = "cuda",
-    min_confidence_grid: List[float] | None = None,
-    margin_grid: List[float] | None = None,
-) -> Dict[str, Any]:
+    min_confidence_grid: list[float] | None = None,
+    margin_grid: list[float] | None = None,
+) -> dict[str, Any]:
     dataset = discover_eval_samples(root)
     config = get_config(environment=config_env)
     router = RouterPipeline(config=config, device=device)
@@ -262,7 +263,7 @@ def evaluate_router_part_surface(
         )
 
     compatible_surface = getattr(router, "crop_part_compatibility", {})
-    samples: List[Dict[str, Any]] = []
+    samples: list[dict[str, Any]] = []
     for item in dataset:
         image = Image.open(item["image_path"]).convert("RGB")
         analysis = router.analyze_image_result(image)
@@ -276,7 +277,7 @@ def evaluate_router_part_surface(
             )
         )
 
-    per_crop: Dict[str, Dict[str, Any]] = {}
+    per_crop: dict[str, dict[str, Any]] = {}
     for crop_name in sorted({sample["expected_crop"] for sample in samples}):
         crop_samples = [sample for sample in samples if sample["expected_crop"] == crop_name]
         per_crop[crop_name] = {

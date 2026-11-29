@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 from PIL import Image
@@ -55,14 +55,14 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Sam3RequestContext:
     pil_image: Image.Image
-    image_size: Tuple[int, int, int]
+    image_size: tuple[int, int, int]
     image_width: int
     image_height: int
     effective_threshold: float
-    effective_max_detections: Optional[int]
-    stage_order: List[str]
-    settings: Dict[str, Any]
-    sam3_prompts: Tuple[str, ...]
+    effective_max_detections: int | None
+    stage_order: list[str]
+    settings: dict[str, Any]
+    sam3_prompts: tuple[str, ...]
     sam3_threshold: float
     timing_logs_enabled: bool
     preprocess_ms: float
@@ -76,9 +76,9 @@ def build_request_context(
     runtime: Any,
     *,
     pil_image: Image.Image,
-    image_size: Tuple[int, int, int],
+    image_size: tuple[int, int, int],
     confidence_threshold: float,
-    max_detections: Optional[int],
+    max_detections: int | None,
 ) -> Sam3RequestContext:
     """Build request-local state once per analyze_image call."""
     started_at = time.perf_counter()
@@ -106,10 +106,10 @@ def build_request_context(
 
 def postprocess_sam3_detections(
     runtime: Any,
-    detections: List[Dict[str, Any]],
+    detections: list[dict[str, Any]],
     *,
     context: Sam3RequestContext,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Finalize SAM3 detections with optional dedupe and cap."""
     ordered = sorted(detections, key=lambda d: float(d.get("_quality_score", 0.0)), reverse=True)
     if runtime._policy_enabled("dedupe", True) and "postprocess" in context.stage_order:
@@ -133,7 +133,7 @@ def run_sam3_roi_filter_stage(
     scores: Any,
     *,
     context: Sam3RequestContext,
-) -> Tuple[List[Dict[str, Any]], int]:
+) -> tuple[list[dict[str, Any]], int]:
     """Execute ROI candidate filtering stage."""
     apply_roi_filters = runtime._policy_enabled("roi_filter", True) and "roi_filter" in context.stage_order
     return collect_sam3_roi_candidates(
@@ -164,9 +164,9 @@ def _resolve_positive_int(value: Any, default: int) -> int:
     return max(1, resolved)
 
 
-def resolve_sam3_text_prompts(runtime: Any) -> Tuple[str, ...]:
+def resolve_sam3_text_prompts(runtime: Any) -> tuple[str, ...]:
     """Resolve ordered SAM3 prompts from config and the supported crop-part surface."""
-    prompt_candidates: List[str] = []
+    prompt_candidates: list[str] = []
 
     raw_prompts = runtime.vlm_config.get("sam3_text_prompts")
     if isinstance(raw_prompts, list):
@@ -192,7 +192,7 @@ def resolve_sam3_text_prompts(runtime: Any) -> Tuple[str, ...]:
                         if normalized:
                             prompt_candidates.append(normalized)
 
-    deduped: List[str] = []
+    deduped: list[str] = []
     seen: set[str] = set()
     for prompt in prompt_candidates:
         normalized = str(prompt).strip()
@@ -215,7 +215,7 @@ def resolve_sam3_text_prompts(runtime: Any) -> Tuple[str, ...]:
     return tuple(deduped or ["plant"])
 
 
-def _empty_classification_result() -> Dict[str, Any]:
+def _empty_classification_result() -> dict[str, Any]:
     return {
         "detections": [],
         "roi_kept": 0,
@@ -227,15 +227,15 @@ def _empty_classification_result() -> Dict[str, Any]:
 def _build_sam3_analysis_payload(
     *,
     context: Sam3RequestContext,
-    detections: List[Dict[str, Any]],
-    stage_timings_ms: Dict[str, float],
+    detections: list[dict[str, Any]],
+    stage_timings_ms: dict[str, float],
     elapsed_ms: float,
     roi_seen: int,
     roi_kept: int,
     roi_classification_calls: int,
     mask_count: int,
     message: str = "",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     stage_summary = summarize_sam3_stage_timings(stage_timings_ms, roi_seen, roi_classification_calls)
     result = build_sam3_analysis_result(
         detections=detections,
@@ -271,7 +271,7 @@ def _build_empty_detection_message(
     )
 
 
-def _build_part_abstention_message(detections: List[Dict[str, Any]]) -> str:
+def _build_part_abstention_message(detections: list[dict[str, Any]]) -> str:
     if not detections:
         return ""
     primary = detections[0]
@@ -289,10 +289,10 @@ def _build_batch_contexts(
     batch: torch.Tensor,
     *,
     confidence_threshold: float,
-    max_detections: Optional[int],
-) -> List[Sam3RequestContext]:
+    max_detections: int | None,
+) -> list[Sam3RequestContext]:
     batch_size = int(batch.shape[0]) if hasattr(batch, "shape") else 0
-    contexts: List[Sam3RequestContext] = []
+    contexts: list[Sam3RequestContext] = []
     for index in range(batch_size):
         pil_image, image_size = coerce_image_input(batch[index])
         contexts.append(
@@ -309,12 +309,12 @@ def _build_batch_contexts(
 
 def _build_image_contexts(
     runtime: Any,
-    images: List[Any],
+    images: list[Any],
     *,
     confidence_threshold: float,
-    max_detections: Optional[int],
-) -> List[Sam3RequestContext]:
-    contexts: List[Sam3RequestContext] = []
+    max_detections: int | None,
+) -> list[Sam3RequestContext]:
+    contexts: list[Sam3RequestContext] = []
     for image in images:
         pil_image, image_size = coerce_image_input(image)
         contexts.append(
@@ -329,7 +329,7 @@ def _build_image_contexts(
     return contexts
 
 
-def _chunk_supports_batched_sam3(contexts: List[Sam3RequestContext]) -> bool:
+def _chunk_supports_batched_sam3(contexts: list[Sam3RequestContext]) -> bool:
     prompts = {context.sam3_prompts for context in contexts}
     thresholds = {context.sam3_threshold for context in contexts}
     return len(prompts) == 1 and len(thresholds) == 1
@@ -338,13 +338,13 @@ def _chunk_supports_batched_sam3(contexts: List[Sam3RequestContext]) -> bool:
 def _collect_chunk_roi_candidates(
     runtime: Any,
     *,
-    contexts: List[Sam3RequestContext],
-    batched_results: List[Dict[str, Any]],
-) -> tuple[List[List[Dict[str, Any]]], List[int], List[float], List[int]]:
-    candidates_per_image: List[List[Dict[str, Any]]] = []
-    roi_seen_per_image: List[int] = []
-    roi_filter_ms_per_image: List[float] = []
-    mask_count_per_image: List[int] = []
+    contexts: list[Sam3RequestContext],
+    batched_results: list[dict[str, Any]],
+) -> tuple[list[list[dict[str, Any]]], list[int], list[float], list[int]]:
+    candidates_per_image: list[list[dict[str, Any]]] = []
+    roi_seen_per_image: list[int] = []
+    roi_filter_ms_per_image: list[float] = []
+    mask_count_per_image: list[int] = []
     for context, sam3_results in zip(contexts, batched_results):
         boxes = sam3_results.get("boxes", [])
         scores = sam3_results.get("scores", [])
@@ -361,11 +361,11 @@ def _collect_chunk_roi_candidates(
 def _build_roi_classification_hooks(runtime: Any) -> RoiClassificationHooks:
     def _clip_score(
         roi_image: Image.Image,
-        labels: List[str],
+        labels: list[str],
         *,
         label_type: str = "generic",
-        num_prompts: Optional[int] = None,
-    ) -> Tuple[str, float, Dict[str, float]]:
+        num_prompts: int | None = None,
+    ) -> tuple[str, float, dict[str, float]]:
         return clip_runtime.clip_score_labels_ensemble(
             runtime,
             roi_image,
@@ -375,10 +375,10 @@ def _build_roi_classification_hooks(runtime: Any) -> RoiClassificationHooks:
         )
 
     def _select_best_crop(
-        crop_scores: Dict[str, float],
-        part_scores: Dict[str, float],
+        crop_scores: dict[str, float],
+        part_scores: dict[str, float],
         **kwargs: Any,
-    ) -> Tuple[str, float]:
+    ) -> tuple[str, float]:
         return select_best_crop_with_fallback(
             crop_scores,
             part_scores,
@@ -387,7 +387,7 @@ def _build_roi_classification_hooks(runtime: Any) -> RoiClassificationHooks:
             **kwargs,
         )
 
-    def _compatible_parts(crop_label: str) -> List[str]:
+    def _compatible_parts(crop_label: str) -> list[str]:
         return compatible_parts_for_crop(
             crop_label,
             runtime.crop_part_compatibility,
@@ -396,15 +396,15 @@ def _build_roi_classification_hooks(runtime: Any) -> RoiClassificationHooks:
 
     def _score_label_candidates(
         roi_image: Image.Image,
-        labels: List[str],
+        labels: list[str],
         *,
         label_type: str = "generic",
-        num_prompts: Optional[int] = None,
+        num_prompts: int | None = None,
         open_set_enabled: bool = False,
-        open_set_min_confidence: Optional[float] = None,
-        open_set_margin: Optional[float] = None,
+        open_set_min_confidence: float | None = None,
+        open_set_margin: float | None = None,
         unknown_label: str = "unknown",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         return clip_runtime.clip_score_labels_open_set(
             runtime,
             roi_image,
@@ -437,8 +437,8 @@ def _score_global_crop_context(
     runtime: Any,
     image: Image.Image,
     *,
-    num_prompts: Optional[int] = None,
-) -> Dict[str, float]:
+    num_prompts: int | None = None,
+) -> dict[str, float]:
     if not runtime.crop_labels:
         return {}
     _label, _score, score_map = clip_runtime.clip_score_labels_ensemble(
@@ -454,11 +454,11 @@ def _score_global_crop_context(
 def _classify_chunk_candidates_batched(
     runtime: Any,
     *,
-    contexts: List[Sam3RequestContext],
-    candidates_per_image: List[List[Dict[str, Any]]],
-) -> List[Dict[str, Any]]:
+    contexts: list[Sam3RequestContext],
+    candidates_per_image: list[list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
     """Batch-score ROI candidates, then finalize/filter detections per image."""
-    records: List[Dict[str, Any]] = []
+    records: list[dict[str, Any]] = []
     hooks = _build_roi_classification_hooks(runtime)
     roi_score_batch_size = _resolve_positive_int(runtime.vlm_config.get("roi_score_batch_size", 32), 32)
     for image_index, (context, candidates) in enumerate(zip(contexts, candidates_per_image)):
@@ -487,7 +487,7 @@ def _classify_chunk_candidates_batched(
             num_prompts=contexts[0].settings.get("crop_num_prompts"),
             image_batch_size=roi_score_batch_size,
         )
-        global_crop_scores_by_image: List[Dict[str, float]] = [result[2] for result in global_crop_results]
+        global_crop_scores_by_image: list[dict[str, float]] = [result[2] for result in global_crop_results]
     else:
         global_crop_scores_by_image = [{} for _ in contexts]
 
@@ -510,8 +510,8 @@ def _classify_chunk_candidates_batched(
     )
     scoring_ms = (time.perf_counter() - scoring_started_at) * 1000.0
 
-    per_image_all_detections: List[List[Dict[str, Any]]] = [[] for _ in contexts]
-    per_image_calls: List[int] = [0 for _ in contexts]
+    per_image_all_detections: list[list[dict[str, Any]]] = [[] for _ in contexts]
+    per_image_calls: list[int] = [0 for _ in contexts]
     finalize_started_at = time.perf_counter()
     for record, part_result, crop_result in zip(records, part_results, crop_results):
         image_index = int(record["image_index"])
@@ -536,7 +536,7 @@ def _classify_chunk_candidates_batched(
     finalize_ms = (time.perf_counter() - finalize_started_at) * 1000.0
 
     total_records = max(1, len(records))
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for image_index, all_detections in enumerate(per_image_all_detections):
         detections, roi_kept = filter_classified_sam3_detections(
             all_detections=all_detections,
@@ -558,7 +558,7 @@ def _classify_chunk_candidates_batched(
     return results
 
 
-def analyze_sam3_image(runtime: Any, context: Sam3RequestContext) -> Dict[str, Any]:
+def analyze_sam3_image(runtime: Any, context: Sam3RequestContext) -> dict[str, Any]:
     """Analyze an image using the SAM3 + BioCLIP runtime."""
     start_time = time.perf_counter()
     stage_timings_ms = init_sam3_stage_timings()
@@ -578,7 +578,7 @@ def analyze_sam3_image(runtime: Any, context: Sam3RequestContext) -> Dict[str, A
 
     mask_count = _mask_count(masks)
 
-    detections: List[Dict[str, Any]] = []
+    detections: list[dict[str, Any]] = []
     roi_seen = 0
     roi_kept = 0
     roi_classification_calls = 0
@@ -659,8 +659,8 @@ def analyze_sam3_batch(
     runtime: Any,
     batch: torch.Tensor,
     confidence_threshold: float = 0.8,
-    max_detections: Optional[int] = None,
-) -> List[Dict[str, Any]]:
+    max_detections: int | None = None,
+) -> list[dict[str, Any]]:
     """Analyze a tensor batch with chunked SAM3 inference and batched CLIP ROI scoring."""
     return analyze_sam3_contexts(
         runtime,
@@ -675,10 +675,10 @@ def analyze_sam3_batch(
 
 def analyze_sam3_images(
     runtime: Any,
-    images: List[Any],
+    images: list[Any],
     confidence_threshold: float = 0.8,
-    max_detections: Optional[int] = None,
-) -> List[Dict[str, Any]]:
+    max_detections: int | None = None,
+) -> list[dict[str, Any]]:
     """Analyze image objects with chunked SAM3 inference and batched CLIP ROI scoring."""
     return analyze_sam3_contexts(
         runtime,
@@ -693,14 +693,14 @@ def analyze_sam3_images(
 
 def analyze_sam3_contexts(
     runtime: Any,
-    contexts: List[Sam3RequestContext],
-) -> List[Dict[str, Any]]:
+    contexts: list[Sam3RequestContext],
+) -> list[dict[str, Any]]:
     """Analyze prebuilt SAM3 contexts with chunked SAM3 and batched CLIP ROI scoring."""
     if not contexts:
         return []
 
     chunk_size = _resolve_positive_int(runtime.vlm_config.get("batch_chunk_size", 8), 8)
-    analyses: List[Dict[str, Any]] = []
+    analyses: list[dict[str, Any]] = []
     for start in range(0, len(contexts), chunk_size):
         chunk_contexts = contexts[start : start + chunk_size]
         if not chunk_contexts:

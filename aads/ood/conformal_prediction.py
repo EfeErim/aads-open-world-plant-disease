@@ -15,7 +15,7 @@ calibration and evaluation samples drawn from the same label space.
 from __future__ import annotations
 
 import math
-from typing import Any, Dict, List
+from typing import Any
 
 import torch
 
@@ -119,12 +119,12 @@ def calibrate_prediction_set_qhat(
 def score_all_classes(
     features: torch.Tensor,
     logits: torch.Tensor,
-    class_stats: Dict[int, Any],
+    class_stats: dict[int, Any],
     *,
     energy_temperature: float = 1.0,
-) -> Dict[int, float]:
+) -> dict[int, float]:
     """Score a single sample against every calibrated class for threshold mode."""
-    scores: Dict[int, float] = {}
+    scores: dict[int, float] = {}
     energy = energy_from_logits(logits.unsqueeze(0), temperature=energy_temperature)[0]
 
     for class_id, stats in class_stats.items():
@@ -148,14 +148,14 @@ def build_prediction_set(
     features: torch.Tensor,
     logits: torch.Tensor,
     qhat: float,
-    class_stats: Dict[int, Any],
-    idx_to_class: Dict[int, str],
+    class_stats: dict[int, Any],
+    idx_to_class: dict[int, str],
     *,
     method: str = "threshold",
     raps_lambda: float = 0.0,
     raps_k_reg: int = 1,
     energy_temperature: float = 1.0,
-) -> List[str]:
+) -> list[str]:
     """Build the conformal prediction set for a single sample."""
     resolved_method = normalize_conformal_method(method)
     if qhat == float("inf"):
@@ -166,7 +166,7 @@ def build_prediction_set(
             raise ValueError("APS/RAPS prediction-set building expects logits [C].")
         sorted_probs, sorted_indices = _sorted_probability_payload(logits.unsqueeze(0))
         cumulative = torch.cumsum(sorted_probs[0], dim=0)
-        included: List[str] = []
+        included: list[str] = []
         for rank, class_id in enumerate(sorted_indices[0].tolist(), start=1):
             score = float(cumulative[rank - 1].item())
             if resolved_method == "raps":
@@ -180,7 +180,7 @@ def build_prediction_set(
 
     all_scores = score_all_classes(features, logits, class_stats, energy_temperature=energy_temperature)
 
-    included_pairs: List[tuple[float, str]] = []
+    included_pairs: list[tuple[float, str]] = []
     for class_id, ensemble_score in all_scores.items():
         threshold = class_stats[class_id].threshold
         nonconformity = ensemble_score - threshold

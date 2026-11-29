@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable, List, Sequence
+from collections.abc import Iterable, Sequence
 
 import torch
 import torch.nn as nn
@@ -21,12 +21,12 @@ def _to_2d(features: torch.Tensor) -> torch.Tensor:
     return features.reshape(features.shape[0], -1)
 
 
-def select_multiscale_features(hidden_states: Sequence[torch.Tensor], layers: Iterable[int]) -> List[torch.Tensor]:
+def select_multiscale_features(hidden_states: Sequence[torch.Tensor], layers: Iterable[int]) -> list[torch.Tensor]:
     """Select hidden states by layer index with safe clamping."""
     states = list(hidden_states or [])
     if not states:
         return []
-    selected: List[torch.Tensor] = []
+    selected: list[torch.Tensor] = []
     max_idx = len(states) - 1
     for layer in layers:
         idx = max(0, min(int(layer), max_idx))

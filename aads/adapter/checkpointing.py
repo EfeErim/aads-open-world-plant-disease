@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional
+from typing import Any
 
 import torch
 
@@ -12,11 +13,11 @@ from aads.shared.json_utils import read_json_dict, write_json
 from aads.training.services.config_surface import extract_continual_training_config
 from aads.training.services.serialization import serialize_ood_state
 
-TrainerFactory = Callable[[Dict[str, Any]], Any]
+TrainerFactory = Callable[[dict[str, Any]], Any]
 CheckpointPayloadFactory = Callable[[], type[Any]]
 
 
-def _extract_continual_source(payload: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+def _extract_continual_source(payload: dict[str, Any] | None) -> dict[str, Any]:
     data = dict(payload or {})
     training = data.get("training")
     if isinstance(training, dict) and isinstance(training.get("continual"), dict):
@@ -24,17 +25,17 @@ def _extract_continual_source(payload: Optional[Dict[str, Any]]) -> Dict[str, An
     return data
 
 
-def _has_explicit_loss_name(payload: Optional[Dict[str, Any]]) -> bool:
+def _has_explicit_loss_name(payload: dict[str, Any] | None) -> bool:
     source = _extract_continual_source(payload)
     optimization = source.get("optimization")
     return isinstance(optimization, dict) and "loss_name" in optimization
 
 
 def _apply_legacy_ber_loss_compatibility(
-    normalized: Dict[str, Any],
+    normalized: dict[str, Any],
     *,
-    source_config: Optional[Dict[str, Any]],
-) -> Dict[str, Any]:
+    source_config: dict[str, Any] | None,
+) -> dict[str, Any]:
     """Keep old BER adapter exports loadable when loss metadata was absent."""
     ood = normalized.get("ood")
     optimization = normalized.get("optimization")
@@ -57,13 +58,13 @@ def resolve_training_checkpoint_root(checkpoint_dir: str | Path) -> Path:
 
 
 def normalize_trainer_config(
-    trainer_config: Optional[Dict[str, Any]],
+    trainer_config: dict[str, Any] | None,
     *,
     model_name: str,
     device: Any,
-    backbone: Optional[Dict[str, Any]] = None,
-    fusion: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    backbone: dict[str, Any] | None = None,
+    fusion: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     normalized = extract_continual_training_config(
         trainer_config,
         model_name=str(model_name),
@@ -85,7 +86,7 @@ def save_training_checkpoint(
     *,
     trainer: Any,
     checkpoint_dir: str,
-    session_state: Optional[Dict[str, Any]] = None,
+    session_state: dict[str, Any] | None = None,
     run_id: str = "",
 ) -> Path:
     """Persist trainer and session state for fault-tolerant notebook runs."""
@@ -117,7 +118,7 @@ def load_training_checkpoint(
     trainer_factory: TrainerFactory,
     checkpoint_payload_factory: CheckpointPayloadFactory,
     model_name: str,
-) -> tuple[Any, Any, Dict[str, Any]]:
+) -> tuple[Any, Any, dict[str, Any]]:
     """Load trainer and session payloads from a saved checkpoint directory."""
     root = resolve_training_checkpoint_root(checkpoint_dir)
     try:
@@ -143,14 +144,14 @@ def load_training_checkpoint(
         trainer = trainer_factory(normalized)
     trainer_payload = trainer.restore_training_state(trainer_payload)
 
-    session_payload: Dict[str, Any] = {}
+    session_payload: dict[str, Any] = {}
     session_path = root / "session_state.json"
     if session_path.exists():
         session_payload = read_json_dict(session_path)
     return trainer, trainer_payload, session_payload
 
 
-def build_checkpoint_load_result(*, trainer_payload: Any, session_payload: Dict[str, Any]) -> Dict[str, Any]:
+def build_checkpoint_load_result(*, trainer_payload: Any, session_payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "trainer_state": trainer_payload.to_dict(),
         "session_state": session_payload,
@@ -166,7 +167,7 @@ def build_checkpoint_load_result(*, trainer_payload: Any, session_payload: Dict[
 def build_runtime_adapter_metadata(
     *,
     trainer: Any,
-    class_to_idx: Dict[str, int],
+    class_to_idx: dict[str, int],
     schema_version: str,
     engine: str,
     crop_name: str,
@@ -174,7 +175,7 @@ def build_runtime_adapter_metadata(
     model_name: str,
     ood_calibration_version: int,
     target_modules_resolved: list[str],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     trainer_config = (
         trainer.config.as_contract_dict()
         if hasattr(trainer.config, "as_contract_dict")

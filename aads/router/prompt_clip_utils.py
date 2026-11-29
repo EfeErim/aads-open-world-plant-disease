@@ -1,8 +1,8 @@
-from typing import Any, Dict, List, Tuple
+from typing import Any
 
 import torch
 
-TURKEY_PRIORITY_CROP_ALIASES: Dict[str, List[str]] = {
+TURKEY_PRIORITY_CROP_ALIASES: dict[str, list[str]] = {
     'wheat': ['wheat', 'bread wheat', 'durum wheat', 'Triticum aestivum', 'Triticum durum'],
     'sugar beet': ['sugar beet', 'Beta vulgaris'],
     'tomato': ['tomato', 'Solanum lycopersicum'],
@@ -19,7 +19,7 @@ TURKEY_PRIORITY_CROP_ALIASES: Dict[str, List[str]] = {
     'apple': ['apple', 'apple tree', 'Malus domestica'],
 }
 
-TURKEY_PRIORITY_TOP_10_CROPS: Tuple[str, ...] = (
+TURKEY_PRIORITY_TOP_10_CROPS: tuple[str, ...] = (
     'wheat',
     'maize',
     'barley',
@@ -32,7 +32,7 @@ TURKEY_PRIORITY_TOP_10_CROPS: Tuple[str, ...] = (
     'apple',
 )
 
-TURKEY_PRIORITY_CROP_PARTS: Dict[str, List[str]] = {
+TURKEY_PRIORITY_CROP_PARTS: dict[str, list[str]] = {
     'wheat': ['leaf', 'stem', 'root', 'grain', 'ear', 'spike', 'kernel', 'seedling', 'whole plant'],
     'sugar beet': ['leaf', 'root', 'crown', 'stem', 'seed', 'seedling', 'whole plant'],
     'tomato': ['leaf', 'fruit', 'flower', 'stem', 'seed', 'bud', 'shoot', 'seedling', 'whole plant'],
@@ -54,7 +54,7 @@ TURKEY_PRIORITY_CROP_PARTS: Dict[str, List[str]] = {
     'apple': ['leaf', 'fruit', 'flower', 'branch', 'bark', 'stem', 'whole plant', 'bud', 'seed'],
 }
 
-TURKEY_PRIORITY_PART_ALIASES: Dict[str, List[str]] = {
+TURKEY_PRIORITY_PART_ALIASES: dict[str, list[str]] = {
     'leaf': ['leaf', 'leaves', 'plant leaf', 'plant leaves', 'crop leaf', 'crop leaves'],
     'fruit': ['fruit', 'fruits', 'plant fruit', 'plant fruits', 'crop fruit', 'crop fruits'],
     'stem': ['stem', 'stems', 'plant stem', 'crop stem', 'shoot'],
@@ -93,8 +93,8 @@ def _label_key(label: str) -> str:
     return str(label or '').strip().lower()
 
 
-def _crop_alias_to_canonical() -> Dict[str, str]:
-    canonical_by_alias: Dict[str, str] = {}
+def _crop_alias_to_canonical() -> dict[str, str]:
+    canonical_by_alias: dict[str, str] = {}
     for canonical_label, aliases in TURKEY_PRIORITY_CROP_ALIASES.items():
         canonical_key = _label_key(canonical_label)
         if canonical_key:
@@ -114,7 +114,7 @@ def canonicalize_crop_prompt_label(label: str) -> str:
     return _crop_alias_to_canonical().get(label_key, label_key)
 
 
-def default_prompt_templates_for_type(label_type: str) -> List[str]:
+def default_prompt_templates_for_type(label_type: str) -> list[str]:
     """Return built-in prompt templates for a semantic label type."""
     if label_type == 'part':
         return [
@@ -141,7 +141,7 @@ def default_prompt_templates_for_type(label_type: str) -> List[str]:
     return ["{term}"]
 
 
-def _crop_part_prompt_variants(term: str, part: str) -> List[str]:
+def _crop_part_prompt_variants(term: str, part: str) -> list[str]:
     return [
         f"a photo of a {term} {part}",
         f"a close-up photo of a {term} {part}",
@@ -149,12 +149,12 @@ def _crop_part_prompt_variants(term: str, part: str) -> List[str]:
     ]
 
 
-def crop_prompt_aliases() -> Dict[str, List[str]]:
+def crop_prompt_aliases() -> dict[str, list[str]]:
     """Return crop prompt aliases including scientific names where available."""
     return dict(TURKEY_PRIORITY_CROP_ALIASES)
 
 
-def build_prompt_ensemble(label: str, label_type: str, vlm_config: Dict[str, Any]) -> List[str]:
+def build_prompt_ensemble(label: str, label_type: str, vlm_config: dict[str, Any]) -> list[str]:
     """Build multiple prompt variants for a single semantic class label."""
     label_text = str(label).strip()
     if not label_text:
@@ -173,7 +173,7 @@ def build_prompt_ensemble(label: str, label_type: str, vlm_config: Dict[str, Any
         alias_terms = aliases.get(canonical_label, aliases.get(label_text.lower(), [label_text]))
         base_terms = [term for term in [canonical_label, label_text, *alias_terms] if isinstance(term, str) and term.strip()]
 
-    prompts: List[str] = []
+    prompts: list[str] = []
     seen = set()
     if label_type == 'crop' and not custom_templates:
         canonical_crop = canonicalize_crop_prompt_label(label_text)
@@ -195,7 +195,7 @@ def build_prompt_ensemble(label: str, label_type: str, vlm_config: Dict[str, Any
     return prompts
 
 
-def open_set_unknown_prompts(label_type: str) -> List[str]:
+def open_set_unknown_prompts(label_type: str) -> list[str]:
     """Prompt set for unknown/out-of-scope rejection."""
     if label_type == 'part':
         return [
@@ -214,7 +214,7 @@ def open_set_unknown_prompts(label_type: str) -> List[str]:
     ]
 
 
-def aggregate_prompt_logits(logits: torch.Tensor, prompt_to_class: List[int], num_classes: int) -> torch.Tensor:
+def aggregate_prompt_logits(logits: torch.Tensor, prompt_to_class: list[int], num_classes: int) -> torch.Tensor:
     """Aggregate prompt-level logits into class-level logits using max pooling."""
     if logits.ndim == 2:
         logits = logits.squeeze(0)

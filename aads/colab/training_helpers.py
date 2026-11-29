@@ -5,9 +5,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any
 
 import matplotlib
 
@@ -108,13 +109,13 @@ def maybe_auto_disconnect_colab_runtime(
     *,
     enabled: bool,
     grace_period_sec: float = 20.0,
-    state: Optional[Dict[str, Any]] = None,
+    state: dict[str, Any] | None = None,
     telemetry: Any = None,
-    repo_run_exports: Optional[Dict[str, str]] = None,
-    notebook_export_path: Optional[str | Path] = None,
-    completion_report: Optional[Dict[str, Any]] = None,
-    print_fn: Optional[Callable[[str], None]] = None,
-) -> Dict[str, Any]:
+    repo_run_exports: dict[str, str] | None = None,
+    notebook_export_path: str | Path | None = None,
+    completion_report: dict[str, Any] | None = None,
+    print_fn: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     return _maybe_auto_disconnect_colab_runtime_impl(
         enabled=enabled,
         grace_period_sec=grace_period_sec,
@@ -128,8 +129,8 @@ def maybe_auto_disconnect_colab_runtime(
     )
 
 
-def _load_trials_jsonl(path: Path) -> List[Dict[str, Any]]:
-    trials: List[Dict[str, Any]] = []
+def _load_trials_jsonl(path: Path) -> list[dict[str, Any]]:
+    trials: list[dict[str, Any]] = []
     if not path.exists():
         return trials
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -140,7 +141,7 @@ def _load_trials_jsonl(path: Path) -> List[Dict[str, Any]]:
     return trials
 
 
-def read_json_text(payload: str) -> Dict[str, Any]:
+def read_json_text(payload: str) -> dict[str, Any]:
 
     loaded = json.loads(payload)
     return dict(loaded) if isinstance(loaded, dict) else {}
@@ -178,7 +179,7 @@ def _notebook_campaign_root(index_root: Path) -> Path:
     return target
 
 
-def _build_campaign_snapshot(campaign: Dict[str, Any] | None) -> Dict[str, Any]:
+def _build_campaign_snapshot(campaign: dict[str, Any] | None) -> dict[str, Any]:
     payload = dict(campaign or {})
     next_proposal = dict(payload.get("next_proposal", {})) if isinstance(payload.get("next_proposal"), dict) else {}
     selected_proposal = (
@@ -204,9 +205,9 @@ def _build_campaign_snapshot(campaign: Dict[str, Any] | None) -> Dict[str, Any]:
 
 
 def _select_next_campaign_proposal(
-    recommendation_cohort: Dict[str, Any],
+    recommendation_cohort: dict[str, Any],
     executed_signatures: set[str],
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     for proposal in recommendation_cohort.get("proposals", []):
         if not isinstance(proposal, dict):
             continue
@@ -217,15 +218,15 @@ def _select_next_campaign_proposal(
     return {}
 
 
-def summarize_notebook_optimization_campaign(campaign: Dict[str, Any] | None) -> Dict[str, Any]:
+def summarize_notebook_optimization_campaign(campaign: dict[str, Any] | None) -> dict[str, Any]:
     return _build_campaign_snapshot(campaign)
 
 
 def print_notebook_optimization_campaign_status(
-    campaign: Dict[str, Any] | None,
+    campaign: dict[str, Any] | None,
     *,
-    print_fn: Optional[Callable[[str], None]] = None,
-) -> Dict[str, Any]:
+    print_fn: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     emit = print if print_fn is None else print_fn
     snapshot = summarize_notebook_optimization_campaign(campaign)
     if not snapshot:
@@ -254,7 +255,7 @@ def _resolve_runtime_dataset_identity(
     dataset_key: str,
     crop_name: str,
     part_name: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     manifest_path = runtime_dataset_root / "split_manifest.json"
     manifest = read_json(manifest_path, default={}, expect_type=dict) if manifest_path.exists() else {}
     dataset_key_value = str(manifest.get("dataset_key", "") or dataset_key or "").strip().lower()
@@ -277,15 +278,15 @@ def _resolve_runtime_dataset_identity(
 
 def _select_notebook_campaign_trials(
     *,
-    trials: List[Dict[str, Any]],
-    select_trials_for_cohort_fn: Callable[..., List[Dict[str, Any]]],
+    trials: list[dict[str, Any]],
+    select_trials_for_cohort_fn: Callable[..., list[dict[str, Any]]],
     dataset_lineage_key: str,
     dataset_key: str,
     crop_name: str,
     part_name: str,
     backbone_model_name: str,
     engine: str,
-) -> tuple[List[Dict[str, Any]], str]:
+) -> tuple[list[dict[str, Any]], str]:
     # Keep campaign continuity across legacy records that predate lineage hashing or backbone recording.
     lineage = str(dataset_lineage_key or "")
     dataset = str(dataset_key or "")
@@ -296,7 +297,7 @@ def _select_notebook_campaign_trials(
         "part_name": part_name,
         "engine": engine,
     }
-    attempts: List[tuple[str, Dict[str, Any]]] = []
+    attempts: list[tuple[str, dict[str, Any]]] = []
 
     def add_attempt(label: str, **filters: Any) -> None:
         attempts.append((label, {**common, **filters}))
@@ -336,13 +337,13 @@ def resolve_notebook_optimization_campaign(
     crop_name: str,
     part_name: str,
     backbone_model_name: str,
-    notebook_parameters: Dict[str, Any],
+    notebook_parameters: dict[str, Any],
     mode: str = "disabled",
     telemetry: Any = None,
     engine: str = "continual_sd_lora",
-    objectives: Optional[List[str]] = None,
-    dataset_lineage: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    objectives: list[str] | None = None,
+    dataset_lineage: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     from aads.training.services.optimization import (
         build_bayesian_recommendations,
         build_pareto_frontiers,
@@ -429,7 +430,7 @@ def resolve_notebook_optimization_campaign(
     elif resolved_mode == "continue":
         status = "active" if next_proposal else ("complete" if selected_trials else "bootstrap_pending")
 
-    campaign: Dict[str, Any] = {
+    campaign: dict[str, Any] = {
         "schema_version": _NOTEBOOK_OPTIMIZATION_CAMPAIGN_SCHEMA,
         "campaign_seed": campaign_seed,
         "campaign_json": str(campaign_path),
@@ -479,11 +480,11 @@ def resolve_notebook_optimization_campaign(
 
 def apply_notebook_optimization_proposal(
     *,
-    notebook_parameters: Dict[str, Any],
-    campaign: Optional[Dict[str, Any]],
+    notebook_parameters: dict[str, Any],
+    campaign: dict[str, Any] | None,
     telemetry: Any = None,
-    print_fn: Optional[Callable[[str], None]] = None,
-) -> Dict[str, Any]:
+    print_fn: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     resolved_campaign = dict(campaign or {})
     emit = print if print_fn is None else print_fn
     proposal = (
@@ -492,7 +493,7 @@ def apply_notebook_optimization_proposal(
         else {}
     )
     updated = dict(notebook_parameters or {})
-    changes: List[Dict[str, Any]] = []
+    changes: list[dict[str, Any]] = []
     if str(resolved_campaign.get("status", "") or "") != "active" or not proposal:
         return {
             "applied": False,
@@ -549,9 +550,9 @@ def apply_notebook_optimization_proposal(
 def select_notebook_ood_policy(
     *,
     trainer: Any,
-    loaders: Dict[str, Any],
-    continual_config: Dict[str, Any],
-) -> Dict[str, Any]:
+    loaders: dict[str, Any],
+    continual_config: dict[str, Any],
+) -> dict[str, Any]:
     """Select and apply the notebook OOD policy without touching final OOD evidence."""
     from aads.training.services.ood_score_selection import (
         is_auto_primary_score_method,
@@ -572,7 +573,7 @@ def select_notebook_ood_policy(
         resolve_runtime_primary_score_method(requested_method),
     )
     selection_source = "configured"
-    selection: Dict[str, Any] = {}
+    selection: dict[str, Any] = {}
 
     real_ood_present = loader_size(loaders.get("ood")) > 0
     if real_ood_present and is_auto_primary_score_method(requested_method):
@@ -611,9 +612,9 @@ def select_notebook_ood_policy(
 def calibrate_notebook_ood_policy(
     *,
     adapter: Any,
-    loaders: Dict[str, Any],
-    continual_config: Dict[str, Any],
-) -> Dict[str, Any]:
+    loaders: dict[str, Any],
+    continual_config: dict[str, Any],
+) -> dict[str, Any]:
     """Calibrate on ID validation, then select method/threshold on disjoint OOD dev."""
     from aads.workflows.readiness import record_primary_score_selection
     from aads.workflows.run_setup import loader_size

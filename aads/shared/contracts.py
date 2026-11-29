@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
-def _coerce_image_size_triplet(payload: Any) -> Tuple[int, int, int]:
+def _coerce_image_size_triplet(payload: Any) -> tuple[int, int, int]:
     raw = tuple(int(value) for value in list(payload))
     if len(raw) != 3:
         raise ValueError(f"image_size must contain exactly 3 integers, got {raw!r}")
@@ -21,25 +21,25 @@ class OODAnalysis:
     decision_threshold: float = 0.0
     is_ood: bool = False
     calibration_version: int = 0
-    candidate_scores: Optional[Dict[str, float]] = None
-    candidate_thresholds: Optional[Dict[str, float]] = None
-    mahalanobis_z: Optional[float] = None
-    energy_z: Optional[float] = None
-    knn_distance: Optional[float] = None
+    candidate_scores: dict[str, float] | None = None
+    candidate_thresholds: dict[str, float] | None = None
+    mahalanobis_z: float | None = None
+    energy_z: float | None = None
+    knn_distance: float | None = None
     # --- Radially Scaled L2 Normalization ---
-    radial_beta: Optional[float] = None
+    radial_beta: float | None = None
     # --- SURE+ Double Scoring ---
-    sure_semantic_score: Optional[float] = None
-    sure_confidence_score: Optional[float] = None
-    sure_semantic_ood: Optional[bool] = None
-    sure_confidence_reject: Optional[bool] = None
+    sure_semantic_score: float | None = None
+    sure_confidence_score: float | None = None
+    sure_semantic_ood: bool | None = None
+    sure_confidence_reject: bool | None = None
     # --- Conformal Prediction ---
-    conformal_set: Optional[List[str]] = None
-    conformal_coverage: Optional[float] = None
-    conformal_set_size: Optional[int] = None
+    conformal_set: list[str] | None = None
+    conformal_coverage: float | None = None
+    conformal_set_size: int | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "score_method": str(self.score_method or "ensemble"),
             "primary_score": float(self.primary_score),
             "decision_threshold": float(self.decision_threshold),
@@ -78,7 +78,7 @@ class OODAnalysis:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "OODAnalysis":
+    def from_dict(cls, payload: dict[str, Any] | None) -> OODAnalysis:
         data = dict(payload or {})
         conformal_set_raw = data.get("conformal_set")
         candidate_scores_raw = data.get("candidate_scores")
@@ -142,10 +142,10 @@ class OODAnalysis:
 @dataclass
 class RouterRequestOptions:
     confidence_threshold: float = 0.0
-    max_detections: Optional[int] = None
+    max_detections: int | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "confidence_threshold": float(self.confidence_threshold),
         }
         if self.max_detections is not None:
@@ -153,7 +153,7 @@ class RouterRequestOptions:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "RouterRequestOptions":
+    def from_dict(cls, payload: dict[str, Any] | None) -> RouterRequestOptions:
         data = dict(payload or {})
         max_detections = data.get("max_detections")
         return cls(
@@ -168,14 +168,14 @@ class RouterDetection:
     part: str = "unknown"
     crop_confidence: float = 0.0
     part_confidence: float = 0.0
-    bbox: Optional[List[float]] = None
+    bbox: list[float] | None = None
     mask: Any = None
-    sam3_score: Optional[float] = None
-    quality_score: Optional[float] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    sam3_score: float | None = None
+    quality_score: float | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "crop": str(self.crop or "unknown"),
             "part": str(self.part or "unknown"),
             "crop_confidence": float(self.crop_confidence),
@@ -195,7 +195,7 @@ class RouterDetection:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "RouterDetection":
+    def from_dict(cls, payload: dict[str, Any] | None) -> RouterDetection:
         data = dict(payload or {})
         bbox_raw = data.pop("bbox", None)
         mask = data.pop("mask", None)
@@ -226,16 +226,16 @@ class RouterDetection:
 class RouterAnalysisResult:
     status: str = "ok"
     message: str = ""
-    detections: List[RouterDetection] = field(default_factory=list)
-    primary_detection: Optional[RouterDetection] = None
-    detections_count: Optional[int] = None
-    image_size: Optional[Tuple[int, int, int]] = None
+    detections: list[RouterDetection] = field(default_factory=list)
+    primary_detection: RouterDetection | None = None
+    detections_count: int | None = None
+    image_size: tuple[int, int, int] | None = None
     processing_time_ms: float = 0.0
-    request: Optional[RouterRequestOptions] = None
-    metadata: Dict[str, Any] = field(default_factory=dict)
+    request: RouterRequestOptions | None = None
+    metadata: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        normalized_detections: List[RouterDetection] = []
+        normalized_detections: list[RouterDetection] = []
         for detection in self.detections:
             if isinstance(detection, RouterDetection):
                 normalized_detections.append(detection)
@@ -269,8 +269,8 @@ class RouterAnalysisResult:
         if self.request is not None and not isinstance(self.request, RouterRequestOptions):
             self.request = RouterRequestOptions.from_dict(self.request)
 
-    def to_dict(self, *, include_request: bool = False) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self, *, include_request: bool = False) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "status": str(self.status or "ok"),
             "detections": [detection.to_dict() for detection in self.detections],
             "detections_count": int(self.detections_count or 0),
@@ -293,8 +293,8 @@ class RouterAnalysisResult:
                 payload[key] = value
         return payload
 
-    def to_summary_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_summary_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "status": str(self.status or "ok"),
             "message": str(self.message or ""),
             "detections_count": int(self.detections_count or 0),
@@ -304,7 +304,7 @@ class RouterAnalysisResult:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "RouterAnalysisResult":
+    def from_dict(cls, payload: dict[str, Any] | None) -> RouterAnalysisResult:
         data = dict(payload or {})
         detections_raw = data.pop("detections", [])
         primary_detection_raw = data.pop("primary_detection", None)
@@ -360,10 +360,10 @@ class InputGuardAnalysis:
     non_plant_score: float = 0.0
     margin: float = 0.0
     reason: str = ""
-    debug_scores: Optional[Dict[str, float]] = None
+    debug_scores: dict[str, float] | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "enabled": bool(self.enabled),
             "decision": str(self.decision or "disabled"),
             "is_plant_like": bool(self.is_plant_like),
@@ -381,7 +381,7 @@ class InputGuardAnalysis:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "InputGuardAnalysis":
+    def from_dict(cls, payload: dict[str, Any] | None) -> InputGuardAnalysis:
         data = dict(payload or {})
         debug_scores_raw = data.get("debug_scores")
         return cls(
@@ -404,18 +404,18 @@ class InputGuardAnalysis:
 @dataclass
 class InferenceResult:
     status: str
-    crop: Optional[str] = None
-    part: Optional[str] = None
+    crop: str | None = None
+    part: str | None = None
     router_confidence: float = 0.0
-    diagnosis: Optional[str] = None
-    diagnosis_index: Optional[int] = None
+    diagnosis: str | None = None
+    diagnosis_index: int | None = None
     confidence: float = 0.0
     message: str = ""
-    ood_analysis: Optional[OODAnalysis] = None
-    conformal_set: Optional[List[str]] = None
-    router: Optional[RouterAnalysisResult] = None
-    input_guard: Optional[InputGuardAnalysis] = None
-    selected_adapter: Optional[str] = None
+    ood_analysis: OODAnalysis | None = None
+    conformal_set: list[str] | None = None
+    router: RouterAnalysisResult | None = None
+    input_guard: InputGuardAnalysis | None = None
+    selected_adapter: str | None = None
     final_decision: str = ""
     reason_code: str = ""
 
@@ -435,8 +435,8 @@ class InferenceResult:
             else:
                 self.reason_code = str(self.status or "unspecified")
 
-    def to_dict(self, *, include_ood: bool = True) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self, *, include_ood: bool = True) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "status": str(self.status),
             "crop": self.crop,
             "part": self.part,
@@ -467,7 +467,7 @@ class InferenceResult:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "InferenceResult":
+    def from_dict(cls, payload: dict[str, Any] | None) -> InferenceResult:
         data = dict(payload or {})
         diagnosis_index = data.get("diagnosis_index")
         conformal_set_raw = data.get("conformal_set")
@@ -510,17 +510,17 @@ class AdapterMetadata:
     engine: str = "continual_sd_lora"
     crop_name: str = ""
     part_name: str = ""
-    trainer_config: Dict[str, Any] = field(default_factory=dict)
+    trainer_config: dict[str, Any] = field(default_factory=dict)
     config_hash: str = ""
-    backbone: Dict[str, Any] = field(default_factory=dict)
-    fusion: Dict[str, Any] = field(default_factory=dict)
-    class_to_idx: Dict[str, int] = field(default_factory=dict)
-    ood_calibration: Dict[str, Any] = field(default_factory=dict)
-    ood_state: Dict[str, Any] = field(default_factory=dict)
-    target_modules_resolved: List[str] = field(default_factory=list)
-    adapter_runtime: Dict[str, Any] = field(default_factory=dict)
+    backbone: dict[str, Any] = field(default_factory=dict)
+    fusion: dict[str, Any] = field(default_factory=dict)
+    class_to_idx: dict[str, int] = field(default_factory=dict)
+    ood_calibration: dict[str, Any] = field(default_factory=dict)
+    ood_state: dict[str, Any] = field(default_factory=dict)
+    target_modules_resolved: list[str] = field(default_factory=list)
+    adapter_runtime: dict[str, Any] = field(default_factory=dict)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": str(self.schema_version),
             "engine": str(self.engine),
@@ -538,7 +538,7 @@ class AdapterMetadata:
         }
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "AdapterMetadata":
+    def from_dict(cls, payload: dict[str, Any] | None) -> AdapterMetadata:
         data = dict(payload or {})
         return cls(
             schema_version=str(data.get("schema_version", "v6")),
@@ -566,10 +566,10 @@ class CheckpointRecord:
     epoch: int
     reason: str
     is_best: bool = False
-    val_loss: Optional[float] = None
+    val_loss: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "name": self.name,
             "path": str(self.path),
             "created_at": self.created_at,
@@ -583,7 +583,7 @@ class CheckpointRecord:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "CheckpointRecord":
+    def from_dict(cls, payload: dict[str, Any] | None) -> CheckpointRecord:
         data = dict(payload or {})
         val_loss = data.get("val_loss")
         return cls(

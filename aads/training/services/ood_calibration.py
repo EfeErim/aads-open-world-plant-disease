@@ -6,7 +6,8 @@ can calibrate ensemble, energy, and kNN statistics together.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List
+from collections.abc import Iterable
+from typing import Any
 
 import torch
 
@@ -15,11 +16,11 @@ from aads.ood.continual_ood import ContinualOODDetector
 
 def _collect_materialized_tensors(
     trainer: Any,
-    loader: Iterable[Dict[str, torch.Tensor]],
+    loader: Iterable[dict[str, torch.Tensor]],
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    features_list: List[torch.Tensor] = []
-    logits_list: List[torch.Tensor] = []
-    labels_list: List[torch.Tensor] = []
+    features_list: list[torch.Tensor] = []
+    logits_list: list[torch.Tensor] = []
+    labels_list: list[torch.Tensor] = []
     with torch.inference_mode():
         for batch in loader:
             images = batch["images"].to(trainer.device, non_blocking=True)
@@ -46,8 +47,8 @@ def _move_detector_stats_to_device(detector: ContinualOODDetector, device: torch
             stats.knn_bank = stats.knn_bank.to(device=device, dtype=torch.float32)
 
 
-def _build_calibration_summary(detector: ContinualOODDetector) -> Dict[str, float | str]:
-    summary: Dict[str, float | str] = {
+def _build_calibration_summary(detector: ContinualOODDetector) -> dict[str, float | str]:
+    summary: dict[str, float | str] = {
         "num_classes": float(len(detector.class_stats)),
         "calibration_version": float(detector.calibration_version),
         "primary_score_method": str(detector.primary_score_method),
@@ -71,8 +72,8 @@ def _build_calibration_summary(detector: ContinualOODDetector) -> Dict[str, floa
 
 def calibrate_trainer_ood(
     trainer: Any,
-    loader: Iterable[Dict[str, torch.Tensor]],
-) -> Dict[str, float | str]:
+    loader: Iterable[dict[str, torch.Tensor]],
+) -> dict[str, float | str]:
     """Calibrate trainer-owned OOD statistics from one shared materialization."""
     if trainer.adapter_model is None or trainer.classifier is None or trainer.fusion is None:
         raise RuntimeError("Cannot calibrate OOD before adapter, classifier, and fusion are initialized.")

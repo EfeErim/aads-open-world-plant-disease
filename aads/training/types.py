@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 @dataclass
@@ -18,11 +18,11 @@ class TrainBatchStats:
     optimizer_steps: int = 0
     optimizer_step_applied: bool = True
     # --- BER loss components (None when BER is disabled) ---
-    ber_ce_loss: Optional[float] = None
-    ber_old_loss: Optional[float] = None
-    ber_new_loss: Optional[float] = None
+    ber_ce_loss: float | None = None
+    ber_old_loss: float | None = None
+    ber_new_loss: float | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
@@ -38,7 +38,7 @@ class TrainingProgressState:
     resume_start_epoch: int = 0
     stopped_early: bool = False
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "epoch": int(self.epoch),
             "batch": int(self.batch),
@@ -52,7 +52,7 @@ class TrainingProgressState:
         }
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "TrainingProgressState":
+    def from_dict(cls, payload: dict[str, Any] | None) -> TrainingProgressState:
         data = dict(payload or {})
         return cls(
             epoch=int(data.get("epoch", 0)),
@@ -76,15 +76,15 @@ class ValidationReport:
     macro_f1: float
     weighted_f1: float
     balanced_accuracy: float
-    per_class_accuracy: Dict[str, float]
-    per_class_support: Dict[str, int]
-    worst_classes: List[Dict[str, Any]]
-    generalization_gap: Optional[float] = None
+    per_class_accuracy: dict[str, float]
+    per_class_support: dict[str, int]
+    worst_classes: list[dict[str, Any]]
+    generalization_gap: float | None = None
     epoch_advisory: str = ""
     epoch_severity: str = "info"
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "val_loss": float(self.val_loss),
             "val_accuracy": float(self.val_accuracy),
             "macro_precision": float(self.macro_precision),
@@ -103,7 +103,7 @@ class ValidationReport:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "ValidationReport":
+    def from_dict(cls, payload: dict[str, Any] | None) -> ValidationReport:
         data = dict(payload or {})
         return cls(
             val_loss=float(data.get("val_loss", 0.0)),
@@ -127,43 +127,43 @@ class ValidationReport:
 @dataclass
 class EvaluationArtifactsPayload:
     report: ValidationReport
-    y_true: List[int]
-    y_pred: List[int]
-    prediction_rows: List[Dict[str, Any]] = field(default_factory=list)
-    ood_labels: Optional[List[int]] = None
-    ood_scores: Optional[List[float]] = None
+    y_true: list[int]
+    y_pred: list[int]
+    prediction_rows: list[dict[str, Any]] = field(default_factory=list)
+    ood_labels: list[int] | None = None
+    ood_scores: list[float] | None = None
     ood_primary_score_method: str = "ensemble"
-    ood_scores_by_method: Dict[str, List[float]] = field(default_factory=dict)
-    ood_type_breakdown: Dict[str, Any] = field(default_factory=dict)
-    sure_ds_f1: Optional[float] = None
-    conformal_empirical_coverage: Optional[float] = None
-    conformal_avg_set_size: Optional[float] = None
-    context: Dict[str, Any] = field(default_factory=dict)
+    ood_scores_by_method: dict[str, list[float]] = field(default_factory=dict)
+    ood_type_breakdown: dict[str, Any] = field(default_factory=dict)
+    sure_ds_f1: float | None = None
+    conformal_empirical_coverage: float | None = None
+    conformal_avg_set_size: float | None = None
+    context: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
 class TrainingHistory:
-    train_loss: List[float] = field(default_factory=list)
-    val_loss: List[float] = field(default_factory=list)
-    val_accuracy: List[float] = field(default_factory=list)
-    macro_precision: List[float] = field(default_factory=list)
-    macro_recall: List[float] = field(default_factory=list)
-    macro_f1: List[float] = field(default_factory=list)
-    weighted_f1: List[float] = field(default_factory=list)
-    balanced_accuracy: List[float] = field(default_factory=list)
-    generalization_gap: List[float] = field(default_factory=list)
-    per_class_accuracy: List[Dict[str, float]] = field(default_factory=list)
-    worst_classes: List[List[Dict[str, Any]]] = field(default_factory=list)
+    train_loss: list[float] = field(default_factory=list)
+    val_loss: list[float] = field(default_factory=list)
+    val_accuracy: list[float] = field(default_factory=list)
+    macro_precision: list[float] = field(default_factory=list)
+    macro_recall: list[float] = field(default_factory=list)
+    macro_f1: list[float] = field(default_factory=list)
+    weighted_f1: list[float] = field(default_factory=list)
+    balanced_accuracy: list[float] = field(default_factory=list)
+    generalization_gap: list[float] = field(default_factory=list)
+    per_class_accuracy: list[dict[str, float]] = field(default_factory=list)
+    worst_classes: list[list[dict[str, Any]]] = field(default_factory=list)
     stopped_early: bool = False
     global_step: int = 0
     optimizer_steps: int = 0
     resume_start_epoch: int = 0
     best_metric_name: str = ""
-    best_metric_value: Optional[float] = None
+    best_metric_value: float | None = None
     best_epoch: int = 0
 
-    def to_dict(self) -> Dict[str, Any]:
-        payload: Dict[str, Any] = {
+    def to_dict(self) -> dict[str, Any]:
+        payload: dict[str, Any] = {
             "train_loss": list(self.train_loss),
             "val_loss": list(self.val_loss),
             "val_accuracy": list(self.val_accuracy),
@@ -187,21 +187,21 @@ class TrainingHistory:
         return payload
 
     @classmethod
-    def from_dict(cls, payload: Optional[Dict[str, Any]]) -> "TrainingHistory":
+    def from_dict(cls, payload: dict[str, Any] | None) -> TrainingHistory:
         data = dict(payload or {})
         best_metric_value = data.get("best_metric_value")
 
-        def _to_float_list(key: str) -> List[float]:
+        def _to_float_list(key: str) -> list[float]:
             return [float(v) for v in list(data.get(key, []))]
 
-        def _to_per_class_accuracy(key: str) -> List[Dict[str, float]]:
+        def _to_per_class_accuracy(key: str) -> list[dict[str, float]]:
             return [
                 {str(k): float(v) for k, v in dict(item).items()}
                 for item in list(data.get(key, []))
                 if isinstance(item, dict)
             ]
 
-        def _to_worst_classes(key: str) -> List[List[Dict[str, Any]]]:
+        def _to_worst_classes(key: str) -> list[list[dict[str, Any]]]:
             return [
                 [dict(row) for row in group if isinstance(row, dict)]
                 for group in list(data.get(key, []))
@@ -247,23 +247,23 @@ class TrainingHistory:
 class TrainingCheckpointPayload:
     schema_version: str
     created_at: str
-    trainer_config: Dict[str, Any]
-    class_to_idx: Dict[str, int]
-    target_modules_resolved: List[str]
-    model_state: Dict[str, Any]
-    optimizer_state: Optional[Dict[str, Any]]
-    ood_state: Dict[str, Any]
-    rng_state: Dict[str, Any]
+    trainer_config: dict[str, Any]
+    class_to_idx: dict[str, int]
+    target_modules_resolved: list[str]
+    model_state: dict[str, Any]
+    optimizer_state: dict[str, Any] | None
+    ood_state: dict[str, Any]
+    rng_state: dict[str, Any]
     config_hash: str = ""
-    scheduler_state: Optional[Dict[str, Any]] = None
-    scaler_state: Optional[Dict[str, Any]] = None
-    best_metric_state: Dict[str, Any] = field(default_factory=dict)
-    gradient_state: Dict[str, Any] = field(default_factory=dict)
+    scheduler_state: dict[str, Any] | None = None
+    scaler_state: dict[str, Any] | None = None
+    best_metric_state: dict[str, Any] = field(default_factory=dict)
+    gradient_state: dict[str, Any] = field(default_factory=dict)
     current_epoch: int = 0
     optimizer_steps: int = 0
     accumulation_counter: int = 0
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "schema_version": str(self.schema_version),
             "created_at": str(self.created_at),
@@ -285,7 +285,7 @@ class TrainingCheckpointPayload:
         }
 
     @classmethod
-    def from_dict(cls, payload: Dict[str, Any]) -> "TrainingCheckpointPayload":
+    def from_dict(cls, payload: dict[str, Any]) -> TrainingCheckpointPayload:
         data = dict(payload or {})
         return cls(
             schema_version=str(data.get("schema_version", "v6_training_checkpoint")),

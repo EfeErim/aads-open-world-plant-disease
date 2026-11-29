@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional
+from typing import Any
 
 from aads.shared.artifacts import ArtifactStore, copy_to_telemetry, ensure_artifact_dir
 from aads.shared.coercion import optional_float, utc_now_iso
 from aads.shared.json_utils import nested_dict as _nested_dict
 from aads.shared.json_utils import read_json
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 logger = logging.getLogger(__name__)
 
 EXPERIMENT_MANIFEST_SCHEMA = "v1_training_experiment_manifest"
@@ -54,7 +55,7 @@ def _try_refresh_run_registry(
     artifact_root: str | Path,
     telemetry: Any = None,
     enable_bayesian_proposals: bool = True,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     runs_root = _resolve_runs_root_for_registry(artifact_root)
     if runs_root is None:
         return {}
@@ -91,7 +92,7 @@ def _value_from_candidates(*values: Any) -> Any:
     return None
 
 
-def _coerce_int(value: Any) -> Optional[int]:
+def _coerce_int(value: Any) -> int | None:
     if value in (None, "", False):
         return None
     try:
@@ -100,7 +101,7 @@ def _coerce_int(value: Any) -> Optional[int]:
         return None
 
 
-def _coerce_bool(value: Any) -> Optional[bool]:
+def _coerce_bool(value: Any) -> bool | None:
     if value in (None, ""):
         return None
     if isinstance(value, bool):
@@ -476,7 +477,7 @@ def _extract_parameter_block(
     return {key: value for key, value in merged.items() if value not in (None, "", [])}
 
 
-def _weighted_f1_from_report(report_dict: Mapping[str, Any] | None) -> Optional[float]:
+def _weighted_f1_from_report(report_dict: Mapping[str, Any] | None) -> float | None:
     if not isinstance(report_dict, Mapping):
         return None
     weighted_avg = report_dict.get("weighted avg")
@@ -485,7 +486,7 @@ def _weighted_f1_from_report(report_dict: Mapping[str, Any] | None) -> Optional[
     return optional_float(weighted_avg.get("f1-score"))
 
 
-def _macro_f1_from_report(report_dict: Mapping[str, Any] | None) -> Optional[float]:
+def _macro_f1_from_report(report_dict: Mapping[str, Any] | None) -> float | None:
     if not isinstance(report_dict, Mapping):
         return None
     macro_avg = report_dict.get("macro avg")
@@ -651,7 +652,7 @@ def persist_traceability_artifacts(
     telemetry: Any = None,
     auto_refresh_registry: bool = True,
     enable_bayesian_proposals: bool = True,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     root = Path(artifact_root)
     training_dir = ensure_artifact_dir(root, "training")
     store = ArtifactStore(training_dir)
@@ -659,7 +660,7 @@ def persist_traceability_artifacts(
     optimization_json = store.write_json("optimization_record.json", dict(optimization_record))
     copy_to_telemetry(telemetry, manifest_json, "training/experiment_manifest.json")
     copy_to_telemetry(telemetry, optimization_json, "training/optimization_record.json")
-    result: Dict[str, Any] = {
+    result: dict[str, Any] = {
         "experiment_manifest_json": manifest_json,
         "optimization_record_json": optimization_json,
     }

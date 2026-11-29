@@ -1,10 +1,11 @@
-from typing import Any, Callable, Dict, List
+from collections.abc import Callable
+from typing import Any
 
 from aads.router.runtime_surface import coerce_bool
 from aads.shared.coercion import coerce_float
 
 
-def resolve_sam3_stage_order(policy_value_fn: Callable[[str, str, Any], Any]) -> List[str]:
+def resolve_sam3_stage_order(policy_value_fn: Callable[[str, str, Any], Any]) -> list[str]:
     """Resolve SAM3 stage execution order from policy graph."""
     default_order = ["roi_filter", "roi_classification", "open_set_gate", "postprocess"]
     configured = policy_value_fn("execution", "sam3_stage_order", default_order)
@@ -12,7 +13,7 @@ def resolve_sam3_stage_order(policy_value_fn: Callable[[str, str, Any], Any]) ->
         return default_order
 
     allowed = {"roi_filter", "roi_classification", "open_set_gate", "postprocess"}
-    ordered: List[str] = []
+    ordered: list[str] = []
     for stage_name in configured:
         normalized = str(stage_name).strip()
         if normalized in allowed and normalized not in ordered:
@@ -22,11 +23,11 @@ def resolve_sam3_stage_order(policy_value_fn: Callable[[str, str, Any], Any]) ->
 
 def build_sam3_runtime_settings(
     policy_value_fn: Callable[[str, str, Any], Any],
-    vlm_config: Dict[str, Any],
+    vlm_config: dict[str, Any],
     effective_threshold: float,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Collect policy-controlled runtime settings for SAM3 analysis."""
-    settings: Dict[str, Any] = {}
+    settings: dict[str, Any] = {}
     settings["sam3_threshold"] = coerce_float(policy_value_fn("roi_filter", "sam3_mask_threshold", 0.60), 0.60)
     settings["min_box_area_ratio"] = coerce_float(policy_value_fn("roi_filter", "min_box_area_ratio", 0.001), 0.001)
     settings["min_box_side_px"] = coerce_float(policy_value_fn("roi_filter", "min_box_side_px", 10), 10.0)

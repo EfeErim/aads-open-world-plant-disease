@@ -8,8 +8,9 @@ import json
 import logging
 import shutil
 import zipfile
+from collections.abc import Callable, Iterable
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any
 
 from aads.data.dataset_release import validate_archive
 from aads.shared.json_utils import read_json
@@ -59,7 +60,7 @@ def _repo_dataset_cache_root(*, repo_root: str | Path, repo_relative_root: str |
     return cache_root
 
 
-def _archive_signature(archive_path: Path) -> Dict[str, Any]:
+def _archive_signature(archive_path: Path) -> dict[str, Any]:
     stat_result = archive_path.stat()
     return {
         "source_path": str(archive_path.resolve()),
@@ -375,8 +376,8 @@ def resolve_repo_dataset_directory(
     return selected_name, selected_path, dataset_names
 
 
-def _build_alias_lookup() -> Dict[str, set[str]]:
-    lookup: Dict[str, set[str]] = {}
+def _build_alias_lookup() -> dict[str, set[str]]:
+    lookup: dict[str, set[str]] = {}
     for group in _CLASS_ALIAS_GROUPS:
         resolved_group = {normalize_class_name(item) for item in group if normalize_class_name(item)}
         for alias in resolved_group:
@@ -415,9 +416,9 @@ def resolve_notebook_training_classes(
     *,
     available_classes: Iterable[str],
     crop_name: str,
-    taxonomy: Optional[Dict[str, Any]] = None,
-    taxonomy_path: Optional[Path] = None,
-) -> Dict[str, Any]:
+    taxonomy: dict[str, Any] | None = None,
+    taxonomy_path: Path | None = None,
+) -> dict[str, Any]:
     resolved_available = sorted(
         {
             normalize_class_name(name)
@@ -426,7 +427,7 @@ def resolve_notebook_training_classes(
         }
     )
     crop_key = normalize_class_name(crop_name)
-    resolution: Dict[str, Any] = {
+    resolution: dict[str, Any] = {
         "selected_classes": list(resolved_available),
         "used_taxonomy_filter": False,
         "reason": "no_available_classes" if not resolved_available else "taxonomy_unavailable",
@@ -437,7 +438,7 @@ def resolve_notebook_training_classes(
     if not resolved_available:
         return resolution
 
-    taxonomy_payload: Dict[str, Any] = {}
+    taxonomy_payload: dict[str, Any] = {}
     if isinstance(taxonomy, dict):
         taxonomy_payload = dict(taxonomy)
     elif taxonomy_path is not None and Path(taxonomy_path).exists():
@@ -463,8 +464,8 @@ def resolve_notebook_training_classes(
         return resolution
 
     expected_set = set(expected)
-    matched: List[str] = []
-    unmatched: List[str] = []
+    matched: list[str] = []
+    unmatched: list[str] = []
     for class_name in resolved_available:
         aliases = class_name_aliases(class_name, crop_name=crop_key)
         if aliases & expected_set:

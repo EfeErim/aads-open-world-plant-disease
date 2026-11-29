@@ -3,8 +3,9 @@
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any
 
 import torch
 from PIL import Image
@@ -14,24 +15,24 @@ from aads.router.policy_taxonomy_utils import normalize_part_label
 
 logger = logging.getLogger(__name__)
 
-BoundingBox = List[float]
-Detection = Dict[str, Any]
-Candidate = Dict[str, Any]
+BoundingBox = list[float]
+Detection = dict[str, Any]
+Candidate = dict[str, Any]
 
 @dataclass(frozen=True)
 class RoiClassificationHooks:
     policy_enabled: Callable[[str, bool], bool]
     extract_roi: Callable[..., Image.Image]
-    clip_score_labels_ensemble: Callable[..., Tuple[str, float, Dict[str, float]]]
+    clip_score_labels_ensemble: Callable[..., tuple[str, float, dict[str, float]]]
     compute_leaf_likeness: Callable[..., float]
-    rebalance_part_scores_for_leaf_like_roi: Callable[..., Dict[str, float]]
-    select_best_crop_with_fallback: Callable[..., Tuple[str, float]]
-    compatible_parts_for_crop: Callable[[str], List[str]]
-    score_parts_conditioned_on_crop: Callable[..., Dict[str, float]]
-    score_label_candidates: Callable[..., Dict[str, Any]]
-    apply_generic_part_penalty: Callable[[Dict[str, float], List[str], float], Dict[str, float]]
-    select_part_label_with_specificity: Callable[..., Tuple[Optional[str], float]]
-    apply_leaf_like_override: Callable[..., Tuple[str, float]]
+    rebalance_part_scores_for_leaf_like_roi: Callable[..., dict[str, float]]
+    select_best_crop_with_fallback: Callable[..., tuple[str, float]]
+    compatible_parts_for_crop: Callable[[str], list[str]]
+    score_parts_conditioned_on_crop: Callable[..., dict[str, float]]
+    score_label_candidates: Callable[..., dict[str, Any]]
+    apply_generic_part_penalty: Callable[[dict[str, float], list[str], float], dict[str, float]]
+    select_part_label_with_specificity: Callable[..., tuple[str | None, float]]
+    apply_leaf_like_override: Callable[..., tuple[str, float]]
 
 LEAF_VISUAL_GENERIC_LABELS = {
     'whole plant',
@@ -50,11 +51,11 @@ __all__ = [
 ]
 
 
-def _matches_focus_part(part_label: str, focus_parts_lower: List[str]) -> bool:
+def _matches_focus_part(part_label: str, focus_parts_lower: list[str]) -> bool:
     return any(focus_part in part_label for focus_part in focus_parts_lower)
 
 
-def _resolve_focus_settings(settings: Dict[str, Any]) -> tuple[bool, bool, float, List[str], List[str]]:
+def _resolve_focus_settings(settings: dict[str, Any]) -> tuple[bool, bool, float, list[str], list[str]]:
     focus_mode_enabled = bool(settings.get('focus_part_mode_enabled'))
     focus_fallback_enabled = bool(settings.get('focus_fallback_enabled'))
     focus_min_confidence = float(settings.get('focus_min_confidence_fallback', 0.50))
@@ -65,12 +66,12 @@ def _resolve_focus_settings(settings: Dict[str, Any]) -> tuple[bool, bool, float
 
 
 def _collect_focused_detections(
-    all_detections: List[Detection],
+    all_detections: list[Detection],
     *,
-    focus_parts_lower: List[str],
+    focus_parts_lower: list[str],
     focus_min_confidence: float,
-) -> List[Detection]:
-    focused_detections: List[Detection] = []
+) -> list[Detection]:
+    focused_detections: list[Detection] = []
     for detection in all_detections:
         part_label = str(detection.get('part', 'unknown')).strip().lower()
         part_confidence = float(detection.get('part_confidence', 0.0))
@@ -81,13 +82,13 @@ def _collect_focused_detections(
 
 def _resolve_focus_result_detections(
     *,
-    all_detections: List[Detection],
-    focused_detections: List[Detection],
+    all_detections: list[Detection],
+    focused_detections: list[Detection],
     focus_mode_enabled: bool,
     focus_fallback_enabled: bool,
-    focus_parts: List[str],
+    focus_parts: list[str],
     focus_min_confidence: float,
-) -> List[Detection]:
+) -> list[Detection]:
     if not (focus_mode_enabled and focus_fallback_enabled):
         return all_detections
     if focused_detections:
@@ -133,11 +134,11 @@ def _passes_detection_gate(
 
 
 def _classify_candidates(
-    candidates: List[Candidate],
+    candidates: list[Candidate],
     *,
-    classify_candidate_fn: Callable[[Candidate], Tuple[Optional[Detection], int]],
-) -> tuple[List[Detection], int, float]:
-    all_detections: List[Detection] = []
+    classify_candidate_fn: Callable[[Candidate], tuple[Detection | None, int]],
+) -> tuple[list[Detection], int, float]:
+    all_detections: list[Detection] = []
     roi_classification_calls = 0
     roi_classification_ms = 0.0
     for candidate in candidates:
@@ -151,7 +152,7 @@ def _classify_candidates(
 
 
 def _resolve_top_part_metrics(
-    part_scores: Dict[str, float],
+    part_scores: dict[str, float],
     *,
     selected_label: str,
     selected_score: float,
@@ -170,16 +171,16 @@ def _resolve_top_part_metrics(
 
 
 def _resolve_surface_part_metrics(
-    part_scores: Dict[str, float],
+    part_scores: dict[str, float],
     *,
-    generic_part_labels: List[str],
+    generic_part_labels: list[str],
     generic_part_penalty: float,
     specific_part_override_ratio: float,
     specific_part_min_confidence: float,
-    preferred_part_labels: List[str],
+    preferred_part_labels: list[str],
     preferred_part_override_ratio: float,
-    apply_generic_part_penalty_fn: Callable[[Dict[str, float], List[str], float], Dict[str, float]],
-    select_part_label_with_specificity_fn: Callable[..., Tuple[Optional[str], float]],
+    apply_generic_part_penalty_fn: Callable[[dict[str, float], list[str], float], dict[str, float]],
+    select_part_label_with_specificity_fn: Callable[..., tuple[str | None, float]],
 ) -> tuple[str, float, float, float]:
     if not part_scores:
         return "unknown", 0.0, 0.0, 0.0
@@ -212,23 +213,23 @@ def _resolve_surface_part_metrics(
 
 def _can_restore_part_after_unknown_open_set_rejection(
     *,
-    open_set_rejection_reasons: List[str],
+    open_set_rejection_reasons: list[str],
     raw_part_label: str,
     raw_part_confidence: float,
     raw_part_margin: float,
-    generic_part_scores: Dict[str, float],
-    conditioned_part_scores: Dict[str, float],
-    generic_part_labels: List[str],
+    generic_part_scores: dict[str, float],
+    conditioned_part_scores: dict[str, float],
+    generic_part_labels: list[str],
     generic_part_penalty: float,
     specific_part_override_ratio: float,
     specific_part_min_confidence: float,
-    preferred_part_labels: List[str],
+    preferred_part_labels: list[str],
     preferred_part_override_ratio: float,
     min_confidence: float,
     margin_threshold: float,
     unknown_label: str,
-    apply_generic_part_penalty_fn: Callable[[Dict[str, float], List[str], float], Dict[str, float]],
-    select_part_label_with_specificity_fn: Callable[..., Tuple[Optional[str], float]],
+    apply_generic_part_penalty_fn: Callable[[dict[str, float], list[str], float], dict[str, float]],
+    select_part_label_with_specificity_fn: Callable[..., tuple[str | None, float]],
 ) -> bool:
     normalized_reasons = [str(reason).strip() for reason in open_set_rejection_reasons if str(reason).strip()]
     if not normalized_reasons:
@@ -282,13 +283,13 @@ def collect_sam3_roi_candidates(
     scores: Any,
     image_width: int,
     image_height: int,
-    settings: Dict[str, Any],
+    settings: dict[str, Any],
     apply_roi_filters: bool,
-    sanitize_bbox_fn: Callable[[Optional[BoundingBox], int, int], Optional[BoundingBox]],
-    bbox_area_ratio_fn: Callable[[Optional[BoundingBox], int, int], float],
-) -> Tuple[List[Candidate], int]:
+    sanitize_bbox_fn: Callable[[BoundingBox | None, int, int], BoundingBox | None],
+    bbox_area_ratio_fn: Callable[[BoundingBox | None, int, int], float],
+) -> tuple[list[Candidate], int]:
     """Collect and filter SAM3 ROI candidates from raw boxes/scores."""
-    candidates: List[Candidate] = []
+    candidates: list[Candidate] = []
     roi_seen = 0
 
     roi_pairs = list(zip(boxes, scores))
@@ -338,12 +339,12 @@ def classify_sam3_roi_candidate(
     candidate: Candidate,
     image_width: int,
     image_height: int,
-    settings: Dict[str, Any],
-    part_labels: List[str],
-    crop_labels: List[str],
+    settings: dict[str, Any],
+    part_labels: list[str],
+    crop_labels: list[str],
     hooks: RoiClassificationHooks,
-    global_crop_scores: Optional[Dict[str, float]] = None,
-) -> Tuple[Optional[Detection], int]:
+    global_crop_scores: dict[str, float] | None = None,
+) -> tuple[Detection | None, int]:
     """Classify a single ROI candidate and return detection payload + call count."""
     part_num_prompts = settings.get('part_num_prompts')
     crop_num_prompts = settings.get('crop_num_prompts')
@@ -387,15 +388,15 @@ def finalize_sam3_roi_candidate(
     candidate: Candidate,
     image_width: int,
     image_height: int,
-    settings: Dict[str, Any],
+    settings: dict[str, Any],
     hooks: RoiClassificationHooks,
     part_label: str,
     part_conf: float,
-    part_scores: Dict[str, float],
+    part_scores: dict[str, float],
     crop_label: str,
     crop_conf: float,
-    crop_scores: Dict[str, float],
-    global_crop_scores: Optional[Dict[str, float]] = None,
+    crop_scores: dict[str, float],
+    global_crop_scores: dict[str, float] | None = None,
 ) -> Detection:
     """Finalize ROI detection from precomputed crop/part scores."""
     part_num_prompts = settings.get('part_num_prompts')
@@ -464,11 +465,11 @@ def finalize_sam3_roi_candidate(
     compatible_parts = compatible_parts_for_crop_fn(crop_label)
     part_unknown_label = str(settings.get('part_unknown_label', 'unknown') or 'unknown')
     part_open_set_enabled = bool(settings.get('part_open_set_enabled', True))
-    resolved_part_scores: Dict[str, float] = {}
-    compatible_part_scores: Dict[str, float] = {}
-    conditioned_part_scores: Dict[str, float] = {}
+    resolved_part_scores: dict[str, float] = {}
+    compatible_part_scores: dict[str, float] = {}
+    conditioned_part_scores: dict[str, float] = {}
     part_unknown_confidence = 0.0
-    part_rejection_reasons: List[str] = []
+    part_rejection_reasons: list[str] = []
     if not crop_label or str(crop_label).strip().lower() == part_unknown_label:
         part_rejection_reasons.append("crop unresolved for part surface")
     elif not compatible_parts:
@@ -616,7 +617,7 @@ def finalize_sam3_roi_candidate(
         part_rejection_reasons.append(f"raw part '{raw_part_label}' not compatible with crop ({crop_label})")
     if not resolved_part_scores and not part_rejection_reasons:
         part_rejection_reasons.append("no compatible part evidence survived conditioning")
-    open_set_rejection_reasons: List[str] = []
+    open_set_rejection_reasons: list[str] = []
     part_recovery_reason = ""
     if part_open_set_enabled and not part_rejection_reasons:
         open_set_rejection_reasons = build_open_set_rejection_reasons(
@@ -696,14 +697,14 @@ def finalize_sam3_roi_candidate(
 
 def filter_classified_sam3_detections(
     *,
-    all_detections: List[Detection],
-    settings: Dict[str, Any],
-    stage_order: List[str],
+    all_detections: list[Detection],
+    settings: dict[str, Any],
+    stage_order: list[str],
     policy_enabled_fn: Callable[[str, bool], bool],
     passes_open_set_gate_fn: Callable[..., bool],
-) -> Tuple[List[Detection], int]:
+) -> tuple[list[Detection], int]:
     """Apply focus fallback and open-set gate to already-classified detections."""
-    detections: List[Detection] = []
+    detections: list[Detection] = []
     roi_kept = 0
 
     run_open_set_gate = policy_enabled_fn('open_set_gate', True) and 'open_set_gate' in stage_order
@@ -749,13 +750,13 @@ def filter_classified_sam3_detections(
 
 
 def run_sam3_roi_classification_stage(
-    candidates: List[Candidate],
-    settings: Dict[str, Any],
-    stage_order: List[str],
+    candidates: list[Candidate],
+    settings: dict[str, Any],
+    stage_order: list[str],
     policy_enabled_fn: Callable[[str, bool], bool],
-    classify_candidate_fn: Callable[[Candidate], Tuple[Optional[Detection], int]],
+    classify_candidate_fn: Callable[[Candidate], tuple[Detection | None, int]],
     passes_open_set_gate_fn: Callable[..., bool],
-) -> Tuple[List[Detection], int, int, float]:
+) -> tuple[list[Detection], int, int, float]:
     """Execute ROI classification stage with focus fallback and optional open-set gate."""
     run_classification = policy_enabled_fn('crop_evidence', True) and 'roi_classification' in stage_order
     if not run_classification:

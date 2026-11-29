@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, Optional, Sequence
+from typing import Any
 
 import torch
 
@@ -63,7 +64,7 @@ _TARGET_FALLBACK_KEYS = {
 }
 
 
-def load_plan_targets(spec_path: Optional[Path] = None) -> Dict[str, float]:
+def load_plan_targets(spec_path: Path | None = None) -> dict[str, float]:
     if spec_path is None:
         return dict(DEFAULT_PLAN_TARGETS)
 
@@ -76,14 +77,14 @@ def load_plan_targets(spec_path: Optional[Path] = None) -> Dict[str, float]:
     return _resolve_target_values(targets)
 
 
-def _resolve_target_value(targets: Dict[str, Any], metric_name: str) -> float:
+def _resolve_target_value(targets: dict[str, Any], metric_name: str) -> float:
     for key in _TARGET_FALLBACK_KEYS.get(metric_name, (metric_name,)):
         if key in targets:
             return float(targets[key])
     return float(DEFAULT_PLAN_TARGETS[metric_name])
 
 
-def _resolve_target_values(targets: Optional[Dict[str, Any]]) -> Dict[str, float]:
+def _resolve_target_values(targets: dict[str, Any] | None) -> dict[str, float]:
     raw_targets = dict(targets or {})
     return {
         metric_name: float(_resolve_target_value(raw_targets, metric_name))
@@ -92,10 +93,10 @@ def _resolve_target_values(targets: Optional[Dict[str, Any]]) -> Dict[str, float
 
 
 def _build_threshold_checks(
-    metrics: Dict[str, Optional[float]],
-    target_values: Dict[str, float],
+    metrics: dict[str, float | None],
+    target_values: dict[str, float],
     definitions: Sequence[tuple[str, str]],
-) -> Dict[str, Dict[str, Any]]:
+) -> dict[str, dict[str, Any]]:
     return {
         metric_name: _build_check(
             metrics.get(metric_name),
@@ -106,8 +107,8 @@ def _build_threshold_checks(
     }
 
 
-def _resolve_ood_metric_payload(ood_metrics: Optional[Dict[str, Optional[float]]]) -> Dict[str, Optional[float]]:
-    resolved_ood_metrics: Dict[str, Optional[float]] = {name: None for name in OOD_METRIC_NAMES}
+def _resolve_ood_metric_payload(ood_metrics: dict[str, float | None] | None) -> dict[str, float | None]:
+    resolved_ood_metrics: dict[str, float | None] = {name: None for name in OOD_METRIC_NAMES}
     for name, value in dict(ood_metrics or {}).items():
         if name in resolved_ood_metrics:
             resolved_ood_metrics[name] = None if value is None else float(value)
@@ -115,9 +116,9 @@ def _resolve_ood_metric_payload(ood_metrics: Optional[Dict[str, Optional[float]]
 
 
 def _collect_missing_requirements(
-    classification_checks: Dict[str, Dict[str, Any]],
-    ood_checks: Dict[str, Dict[str, Any]],
-    ood_type_sample_checks: Optional[Dict[str, Dict[str, Any]]] = None,
+    classification_checks: dict[str, dict[str, Any]],
+    ood_checks: dict[str, dict[str, Any]],
+    ood_type_sample_checks: dict[str, dict[str, Any]] | None = None,
     *,
     require_ood: bool,
 ) -> list[str]:
@@ -146,7 +147,7 @@ def _collect_missing_requirements(
     return missing_requirements
 
 
-def _coerce_ood_type_breakdown(context: Dict[str, Any]) -> Dict[str, Any]:
+def _coerce_ood_type_breakdown(context: dict[str, Any]) -> dict[str, Any]:
     direct = context.get("ood_type_breakdown")
     if isinstance(direct, dict):
         return dict(direct)
@@ -158,11 +159,11 @@ def _coerce_ood_type_breakdown(context: Dict[str, Any]) -> Dict[str, Any]:
 
 def _build_ood_type_sample_checks(
     *,
-    ood_type_breakdown: Dict[str, Any],
+    ood_type_breakdown: dict[str, Any],
     target: float,
     require_real_ood_types: bool,
-) -> Dict[str, Dict[str, Any]]:
-    checks: Dict[str, Dict[str, Any]] = {}
+) -> dict[str, dict[str, Any]]:
+    checks: dict[str, dict[str, Any]] = {}
     for ood_type, payload in sorted(dict(ood_type_breakdown or {}).items()):
         row = dict(payload or {}) if isinstance(payload, dict) else {}
         sample_count = row.get("sample_count", row.get("ood_samples"))
@@ -178,13 +179,13 @@ def _build_ood_type_sample_checks(
 
 def compute_ood_detection_metrics(
     *,
-    ood_labels: Optional[Sequence[int]] = None,
-    ood_scores: Optional[Sequence[float]] = None,
-) -> Dict[str, Optional[float | int]]:
-    ood_auroc: Optional[float] = None
-    ood_fpr: Optional[float] = None
-    ood_total: Optional[int] = None
-    in_dist_total: Optional[int] = None
+    ood_labels: Sequence[int] | None = None,
+    ood_scores: Sequence[float] | None = None,
+) -> dict[str, float | int | None]:
+    ood_auroc: float | None = None
+    ood_fpr: float | None = None
+    ood_total: int | None = None
+    in_dist_total: int | None = None
     if ood_labels is not None and ood_scores is not None:
         if len(ood_labels) != len(ood_scores):
             raise ValueError("ood_labels and ood_scores must have same length")
@@ -226,12 +227,12 @@ def compute_plan_metrics(
     *,
     y_true: Sequence[int],
     y_pred: Sequence[int],
-    ood_labels: Optional[Sequence[int]] = None,
-    ood_scores: Optional[Sequence[float]] = None,
-    sure_ds_f1: Optional[float] = None,
-    conformal_empirical_coverage: Optional[float] = None,
-    conformal_avg_set_size: Optional[float] = None,
-) -> Dict[str, Optional[float | int]]:
+    ood_labels: Sequence[int] | None = None,
+    ood_scores: Sequence[float] | None = None,
+    sure_ds_f1: float | None = None,
+    conformal_empirical_coverage: float | None = None,
+    conformal_avg_set_size: float | None = None,
+) -> dict[str, float | int | None]:
     if len(y_true) == 0:
         raise ValueError("y_true must not be empty")
     if len(y_true) != len(y_pred):
@@ -271,11 +272,11 @@ def compute_plan_metrics(
 
 
 def _build_check(
-    value: Optional[float],
+    value: float | None,
     target: float,
     *,
     operator: str,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if operator == ">=":
         passed = bool(value is not None and float(value) >= float(target))
     elif operator == "<=":
@@ -292,10 +293,10 @@ def _build_check(
 
 
 def _finalize_validation(
-    checks: Dict[str, Dict[str, Any]],
+    checks: dict[str, dict[str, Any]],
     *,
     require_metrics: bool,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     missing_checks = [name for name, detail in checks.items() if not detail["asserted"]]
     if require_metrics:
         gating_status = "failed" if missing_checks else "ready"
@@ -320,12 +321,12 @@ def _finalize_validation(
 
 
 def validate_ood_metrics(
-    metrics: Dict[str, Optional[float]],
-    targets: Optional[Dict[str, float]] = None,
+    metrics: dict[str, float | None],
+    targets: dict[str, float] | None = None,
     *,
     require_ood: bool = False,
     gate_auxiliary_ood_diagnostics: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     target_values = _resolve_target_values(targets)
     hard_checks = _build_threshold_checks(
         metrics,
@@ -362,14 +363,14 @@ def validate_ood_metrics(
 
 
 def validate_plan_metrics(
-    metrics: Dict[str, Optional[float]],
-    targets: Optional[Dict[str, float]] = None,
+    metrics: dict[str, float | None],
+    targets: dict[str, float] | None = None,
     *,
     require_ood: bool = False,
     gate_auxiliary_ood_diagnostics: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     target_values = _resolve_target_values(targets)
-    checks: Dict[str, Dict[str, Any]] = _build_threshold_checks(
+    checks: dict[str, dict[str, Any]] = _build_threshold_checks(
         metrics,
         target_values,
         (
@@ -405,14 +406,14 @@ def validate_plan_metrics(
 
 def build_production_readiness(
     *,
-    classification_metric_gate: Optional[Dict[str, Any]],
+    classification_metric_gate: dict[str, Any] | None,
     classification_split: str,
-    ood_evidence_source: Optional[str],
-    ood_metrics: Optional[Dict[str, Optional[float]]],
-    targets: Optional[Dict[str, float]] = None,
-    context: Optional[Dict[str, Any]] = None,
+    ood_evidence_source: str | None,
+    ood_metrics: dict[str, float | None] | None,
+    targets: dict[str, float] | None = None,
+    context: dict[str, Any] | None = None,
     require_ood: bool = True,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     target_values = _resolve_target_values(targets)
     classification_gate = dict(classification_metric_gate or {})
     metric_gate_context = (
@@ -526,12 +527,12 @@ def build_production_readiness(
 def write_plan_metric_artifact(
     *,
     output_path: Path,
-    metrics: Dict[str, Optional[float]],
-    targets: Optional[Dict[str, float]] = None,
+    metrics: dict[str, float | None],
+    targets: dict[str, float] | None = None,
     require_ood: bool = False,
     gate_auxiliary_ood_diagnostics: bool = False,
-    context: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
+    context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     artifact = {
         "schema_version": "v6_plan_metric_gate",
         "metrics": metrics,

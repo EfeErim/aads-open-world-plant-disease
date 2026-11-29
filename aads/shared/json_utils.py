@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import copy
 import json
+from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional
+from typing import Any
 
-JsonDict = Dict[str, Any]
+JsonDict = dict[str, Any]
 
 
-def nested_dict(source: Optional[Mapping[str, Any]], *keys: str) -> JsonDict:
+def nested_dict(source: Mapping[str, Any] | None, *keys: str) -> JsonDict:
     """Safely traverse nested mapping keys and return a dict at the leaf.
 
     Returns an empty dict if any intermediate step is not a mapping or the
@@ -48,7 +49,7 @@ def read_json(
     return payload
 
 
-def read_json_dict(path: str | Path, *, default: Dict[str, Any] | None = None) -> Dict[str, Any]:
+def read_json_dict(path: str | Path, *, default: dict[str, Any] | None = None) -> dict[str, Any]:
     payload = read_json(path, default=(default or {}), expect_type=dict)
     return dict(payload)
 
@@ -69,14 +70,14 @@ def write_json(
     return resolved
 
 
-def deep_merge(base: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     merged = copy.deepcopy(base) if isinstance(base, dict) else {}
     if not isinstance(override, dict):
         return merged
     return _deep_merge_dicts(merged, override)
 
 
-def _deep_merge_dicts(merged: Dict[str, Any], override: Dict[str, Any]) -> Dict[str, Any]:
+def _deep_merge_dicts(merged: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
     """Recursively merge `override` into `merged` and return the result."""
     for key, value in override.items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Dict, List, Sequence
+from typing import Any
 
 from aads.data.grouped_dataset_policy import (
     BIOCLIP_AUTO_MIN,
@@ -27,7 +28,7 @@ def _coerce_count(value: Any) -> int:
         return 0
 
 
-def _skipped_class_entry(class_name: str, reason: str, health_entry: Dict[str, Any]) -> Dict[str, Any]:
+def _skipped_class_entry(class_name: str, reason: str, health_entry: dict[str, Any]) -> dict[str, Any]:
     return {
         "class_name": class_name,
         "reason": reason,
@@ -38,11 +39,11 @@ def _skipped_class_entry(class_name: str, reason: str, health_entry: Dict[str, A
 
 
 def build_human_review_packet(
-    summary: Dict[str, Any],
+    summary: dict[str, Any],
     *,
     artifact_root: Path,
     max_review_items: int = 25,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Build the compact human-in-loop decision packet for Notebook 0.
 
     The packet is intentionally conservative: it highlights audit conditions that
@@ -84,7 +85,7 @@ def build_human_review_packet(
     high_risk_count = max(high_risk_count, _coerce_count(counts.get("same_class_high_risk_clusters")))
     label_review_count = max(label_review_count, _coerce_count(counts.get("label_review_candidates")))
 
-    decision_points: List[Dict[str, Any]] = []
+    decision_points: list[dict[str, Any]] = []
     if blocking_issues or cross_class_count:
         decision_points.append(
             {
@@ -236,13 +237,13 @@ def build_human_review_packet(
 
 
 def build_label_review_summary(
-    summary: Dict[str, Any],
+    summary: dict[str, Any],
     *,
-    label_risk_summary: Dict[str, Any],
-    human_review_packet: Dict[str, Any],
-    label_review_candidates: Sequence[Dict[str, Any]],
+    label_risk_summary: dict[str, Any],
+    human_review_packet: dict[str, Any],
+    label_review_candidates: Sequence[dict[str, Any]],
     max_preview_items: int = 10,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Build the Notebook 0 label-quality summary anchored on the human review gate."""
 
     nested_summary = dict(summary.get("summary", {}) or {})
@@ -295,7 +296,7 @@ def build_label_review_summary(
     }
 
 
-def format_human_review_packet(packet: Dict[str, Any]) -> str:
+def format_human_review_packet(packet: dict[str, Any]) -> str:
     """Render a compact console summary for Notebook 0 review prompts."""
 
     counts = dict(packet.get("counts", {}) or {})

@@ -8,8 +8,8 @@ import os
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Optional, Sequence
 
 from aads.colab.git_utils import build_repo_access_url
 from aads.colab.repo_bootstrap import (
@@ -39,7 +39,7 @@ def resolve_github_token() -> str:
     return resolve_repo_github_token() or ""
 
 
-def resolve_huggingface_token() -> Optional[str]:
+def resolve_huggingface_token() -> str | None:
     """Resolve a Hugging Face token from env vars first, then Colab secrets."""
     return resolve_hf_token()
 
@@ -61,10 +61,10 @@ def _ensure_sparse_checkout_paths(repo_root: Path, paths: tuple[str, ...]) -> No
 
 def ensure_repo_root(
     auto_clone: bool = True,
-    clone_target: Optional[Path] = None,
-    repo_url: Optional[str] = None,
-    github_token: Optional[str] = None,
-    sparse_paths: Optional[Sequence[str]] = None,
+    clone_target: Path | None = None,
+    repo_url: str | None = None,
+    github_token: str | None = None,
+    sparse_paths: Sequence[str] | None = None,
 ) -> Path:
     """Ensure repo root is available (find or clone)."""
     repo_root = find_repo_root()
@@ -224,7 +224,7 @@ def run_notebook_bootstrap(
     return result
 
 
-def bootstrap_repo_root(repo_url: Optional[str] = None) -> Path:
+def bootstrap_repo_root(repo_url: str | None = None) -> Path:
     """Find or clone repo root, ensuring it's available and sys.path is updated."""
     if repo_url is None:
         repo_url = os.environ.get("AADS_REPO_URL", "https://github.com/EfeErim/aads-open-world-plant-disease.git")
@@ -269,10 +269,10 @@ def bootstrap_repo_root(repo_url: Optional[str] = None) -> Path:
 
 
 def setup_notebook_environment(
-    repo_url: Optional[str] = None,
+    repo_url: str | None = None,
     install_requirements: bool = True,
     print_tokens: bool = True,
-    requirements_file: Optional[str | Path] = None,
+    requirements_file: str | Path | None = None,
 ) -> Path:
     """Complete notebook bootstrap: resolve repo, set sys.path, install requirements."""
     print("[SETUP] Starting notebook environment setup...", flush=True)

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, Iterable, List, Optional
+from collections.abc import Iterable
+from typing import Any
 
 from PIL import Image
 
@@ -26,7 +27,7 @@ SUPPORTED_CROP_PROMPT_CROPS = (
     "strawberry",
 )
 
-POSITIVE_PROMPT_GROUPS: Dict[str, List[str]] = {
+POSITIVE_PROMPT_GROUPS: dict[str, list[str]] = {
     "generic_plant": [
         "a plant",
         "a green plant",
@@ -80,7 +81,7 @@ POSITIVE_PROMPT_GROUPS: Dict[str, List[str]] = {
     ],
 }
 
-NEGATIVE_PROMPT_GROUPS: Dict[str, List[str]] = {
+NEGATIVE_PROMPT_GROUPS: dict[str, list[str]] = {
     "animals_people": [
         "an animal",
         "a dog",
@@ -165,16 +166,16 @@ NEGATIVE_PROMPT_GROUPS: Dict[str, List[str]] = {
 }
 
 
-def input_guard_enabled(config: Dict[str, Any]) -> bool:
+def input_guard_enabled(config: dict[str, Any]) -> bool:
     return coerce_bool(_input_guard_config(config).get("enabled", False), default=False)
 
 
 def evaluate_plantness_input_guard(
     runtime: Any,
     image: Image.Image,
-    config: Dict[str, Any],
+    config: dict[str, Any],
     *,
-    requested_part: Optional[str] = None,
+    requested_part: str | None = None,
 ) -> InputGuardAnalysis:
     guard_cfg = _input_guard_config(config)
     if not coerce_bool(guard_cfg.get("enabled", False), default=False):
@@ -189,7 +190,7 @@ def evaluate_plantness_input_guard(
     num_prompts = _coerce_optional_positive_int(guard_cfg.get("num_prompts"))
     debug_enabled = coerce_bool(guard_cfg.get("debug_scores", False), default=False)
 
-    group_scores: Dict[str, float] = {}
+    group_scores: dict[str, float] = {}
     for group_name, labels in positive_groups.items():
         group_scores[group_name] = _score_prompt_group(
             runtime,
@@ -242,7 +243,7 @@ def evaluate_plantness_input_guard(
     )
 
 
-def _input_guard_config(config: Dict[str, Any]) -> Dict[str, Any]:
+def _input_guard_config(config: dict[str, Any]) -> dict[str, Any]:
     inference_cfg = config.get("inference", {}) if isinstance(config.get("inference"), dict) else {}
     guard_cfg = inference_cfg.get("input_guard", {}) if isinstance(inference_cfg, dict) else {}
     return dict(guard_cfg) if isinstance(guard_cfg, dict) else {}
@@ -251,9 +252,9 @@ def _input_guard_config(config: Dict[str, Any]) -> Dict[str, Any]:
 def _score_prompt_group(
     runtime: Any,
     image: Image.Image,
-    labels: List[str],
+    labels: list[str],
     *,
-    num_prompts: Optional[int],
+    num_prompts: int | None,
 ) -> float:
     if not labels:
         return 0.0
@@ -269,7 +270,7 @@ def _score_prompt_group(
     return float(best_score)
 
 
-def _build_supported_crop_prompts(runtime: Any, config: Dict[str, Any]) -> List[str]:
+def _build_supported_crop_prompts(runtime: Any, config: dict[str, Any]) -> list[str]:
     crop_names = _unique_terms(
         [
             *list(getattr(runtime, "crop_labels", []) or []),
@@ -278,7 +279,7 @@ def _build_supported_crop_prompts(runtime: Any, config: Dict[str, Any]) -> List[
         ]
     )
     aliases = crop_prompt_aliases()
-    prompts: List[str] = []
+    prompts: list[str] = []
     for crop_name in crop_names:
         canonical_crop = canonicalize_crop_prompt_label(crop_name)
         alias_terms = aliases.get(canonical_crop, aliases.get(str(crop_name).strip().lower(), [crop_name]))
@@ -300,7 +301,7 @@ def _build_supported_crop_prompts(runtime: Any, config: Dict[str, Any]) -> List[
     return _unique_terms(prompts)
 
 
-def _configured_crop_names(config: Dict[str, Any]) -> Iterable[str]:
+def _configured_crop_names(config: dict[str, Any]) -> Iterable[str]:
     router_cfg = config.get("router", {}) if isinstance(config.get("router"), dict) else {}
     crop_mapping = router_cfg.get("crop_mapping", {}) if isinstance(router_cfg, dict) else {}
     if not isinstance(crop_mapping, dict):
@@ -308,8 +309,8 @@ def _configured_crop_names(config: Dict[str, Any]) -> Iterable[str]:
     return [str(key) for key in crop_mapping.keys()]
 
 
-def _unique_terms(values: Iterable[Any]) -> List[str]:
-    terms: List[str] = []
+def _unique_terms(values: Iterable[Any]) -> list[str]:
+    terms: list[str] = []
     seen: set[str] = set()
     for value in values:
         term = str(value or "").strip().lower()
@@ -320,7 +321,7 @@ def _unique_terms(values: Iterable[Any]) -> List[str]:
     return terms
 
 
-def _coerce_optional_positive_int(value: Any) -> Optional[int]:
+def _coerce_optional_positive_int(value: Any) -> int | None:
     try:
         resolved = int(value)
     except (TypeError, ValueError, OverflowError):

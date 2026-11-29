@@ -10,8 +10,6 @@ reproduction of a standalone upstream paper.
 
 from __future__ import annotations
 
-from typing import Dict, Tuple
-
 import torch
 
 
@@ -32,7 +30,7 @@ def calibrate_sure_thresholds(
     confidence_scores: torch.Tensor,
     semantic_percentile: float = 95.0,
     confidence_percentile: float = 90.0,
-) -> Tuple[float, float]:
+) -> tuple[float, float]:
     """Calibrate independent double-scoring thresholds from ID calibration data."""
     if semantic_scores.numel() == 0 or confidence_scores.numel() == 0:
         return 0.0, 0.0
@@ -54,7 +52,7 @@ def compute_ds_f1(
     confidence_reject_labels: torch.Tensor,
     semantic_predictions: torch.Tensor,
     confidence_predictions: torch.Tensor,
-) -> Dict[str, float]:
+) -> dict[str, float]:
     """Compute DS-F1 from semantic OOD and confidence rejection F1 scores."""
 
     def _binary_f1(labels: torch.Tensor, preds: torch.Tensor) -> float:

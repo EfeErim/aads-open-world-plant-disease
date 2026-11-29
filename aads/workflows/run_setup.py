@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any
 
 from aads.shared.json_utils import deep_merge
 from aads.training.services.class_balance import (
@@ -32,7 +33,7 @@ def loader_size(loader: Any, *, loader_name: str = "loader") -> int:
         raise RuntimeError(f"Failed to determine dataset size for {loader_name}.") from exc
 
 
-def build_loader_sizes(loaders: Dict[str, Any]) -> Dict[str, int]:
+def build_loader_sizes(loaders: dict[str, Any]) -> dict[str, int]:
     return {
         name: loader_size(loader, loader_name=f"{name} loader")
         for name, loader in loaders.items()
@@ -58,7 +59,7 @@ def stringify_paths(value: Any) -> Any:
     return value
 
 
-def _dataset_class_counts(loader: Any) -> Dict[str, int]:
+def _dataset_class_counts(loader: Any) -> dict[str, int]:
     dataset = getattr(loader, "dataset", None)
     classes = [str(name) for name in getattr(dataset, "classes", [])]
     labels = getattr(dataset, "labels", None)
@@ -71,7 +72,7 @@ def _dataset_class_counts(loader: Any) -> Dict[str, int]:
     }
 
 
-def _resolve_loader_sampler_runtime(loader: Any) -> Dict[str, Any]:
+def _resolve_loader_sampler_runtime(loader: Any) -> dict[str, Any]:
     return {
         "requested_sampler": str(getattr(loader, "_requested_sampler", "auto")),
         "resolved_sampler": str(getattr(loader, "_resolved_sampler", "auto")),
@@ -82,7 +83,7 @@ def _resolve_loader_sampler_runtime(loader: Any) -> Dict[str, Any]:
     }
 
 
-def _inject_class_balance_runtime(config: Dict[str, Any], class_balance_runtime: Dict[str, Any]) -> Dict[str, Any]:
+def _inject_class_balance_runtime(config: dict[str, Any], class_balance_runtime: dict[str, Any]) -> dict[str, Any]:
     return deep_merge(
         dict(config),
         {
@@ -98,16 +99,16 @@ def _inject_class_balance_runtime(config: Dict[str, Any], class_balance_runtime:
 @dataclass
 class TrainingRunSetup:
     run_id: str
-    training_cfg: Dict[str, Any]
-    colab_cfg: Dict[str, Any]
-    loaders: Dict[str, Any]
-    loader_sizes: Dict[str, int]
-    loader_batch_counts: Dict[str, int]
-    detected_classes: List[str]
-    split_class_counts: Dict[str, Dict[str, int]]
+    training_cfg: dict[str, Any]
+    colab_cfg: dict[str, Any]
+    loaders: dict[str, Any]
+    loader_sizes: dict[str, int]
+    loader_batch_counts: dict[str, int]
+    detected_classes: list[str]
+    split_class_counts: dict[str, dict[str, int]]
     adapter: Any
-    sampler_runtime: Dict[str, Any]
-    class_balance_runtime: Dict[str, Any]
+    sampler_runtime: dict[str, Any]
+    class_balance_runtime: dict[str, Any]
     runtime_dataset_key: str
     runtime_crop_root: Path
     runtime_dataset_resolution_source: str
@@ -118,10 +119,10 @@ def _validate_training_layout(
     crop_name: str,
     data_dir: str | Path,
     batch_size: int,
-    loaders: Dict[str, Any],
-    loader_sizes: Dict[str, int],
-    loader_batch_counts: Dict[str, int],
-) -> Tuple[List[str], Dict[str, Dict[str, int]]]:
+    loaders: dict[str, Any],
+    loader_sizes: dict[str, int],
+    loader_batch_counts: dict[str, int],
+) -> tuple[list[str], dict[str, dict[str, int]]]:
     train_loader = loaders.get("train")
     if train_loader is None:
         raise ValueError("Training loader was not created.")
@@ -151,7 +152,7 @@ def _validate_training_layout(
         if split_name in {"train", "val", "test"}
     }
     train_counts = dict(split_class_counts.get("train", {}))
-    eval_only_classes: Dict[str, List[str]] = {}
+    eval_only_classes: dict[str, list[str]] = {}
     for split_name in ("val", "test"):
         split_counts = dict(split_class_counts.get(split_name, {}))
         leaked = [
@@ -179,7 +180,7 @@ def _validate_training_layout(
     return detected_classes, split_class_counts
 
 
-def select_calibration_source(loaders: Dict[str, Any], loader_sizes: Dict[str, int]) -> tuple[str, Any]:
+def select_calibration_source(loaders: dict[str, Any], loader_sizes: dict[str, int]) -> tuple[str, Any]:
     val_loader = loaders.get("val")
     if val_loader is not None and int(loader_sizes.get("val", 0)) > 0:
         return "val", val_loader
@@ -188,19 +189,19 @@ def select_calibration_source(loaders: Dict[str, Any], loader_sizes: Dict[str, i
 
 def prepare_training_run(
     *,
-    config: Dict[str, Any],
+    config: dict[str, Any],
     device: str,
     crop_name: str,
-    part_name: Optional[str],
+    part_name: str | None,
     data_dir: str | Path,
-    class_names: Optional[Sequence[str]],
-    num_workers: Optional[int],
-    pin_memory: Optional[bool],
+    class_names: Sequence[str] | None,
+    num_workers: int | None,
+    pin_memory: bool | None,
     use_cache: bool,
-    sampler: Optional[str],
-    error_policy: Optional[str],
+    sampler: str | None,
+    error_policy: str | None,
     run_id: str,
-    loader_factory: Callable[..., Dict[str, Any]],
+    loader_factory: Callable[..., dict[str, Any]],
     adapter_factory: Callable[..., Any],
 ) -> TrainingRunSetup:
     training_cfg = dict(config.get("training", {}).get("continual", {}))
@@ -310,14 +311,14 @@ def prepare_training_run(
 
 def build_artifact_payload(
     *,
-    training_artifacts: Dict[str, Any],
-    validation_artifacts: Dict[str, Any],
-    test_artifacts: Dict[str, Any],
-    ood_benchmark: Dict[str, Any],
-    readiness_artifacts: Dict[str, Any],
-    behavioral_artifacts: Dict[str, Any],
-    summary_artifacts: Dict[str, Any],
-) -> Dict[str, Any]:
+    training_artifacts: dict[str, Any],
+    validation_artifacts: dict[str, Any],
+    test_artifacts: dict[str, Any],
+    ood_benchmark: dict[str, Any],
+    readiness_artifacts: dict[str, Any],
+    behavioral_artifacts: dict[str, Any],
+    summary_artifacts: dict[str, Any],
+) -> dict[str, Any]:
     return stringify_paths(
         {
             "training": training_artifacts,

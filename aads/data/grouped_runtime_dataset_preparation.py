@@ -10,9 +10,10 @@ import json
 import math
 import re
 from collections import defaultdict
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageOps
@@ -209,7 +210,7 @@ class ReviewPair:
     phash_distance: int
     dino_cosine: float
     bioclip_cosine: float
-    adjacency_distance: Optional[int]
+    adjacency_distance: int | None
     review_rank: int
     decision: str
     reason: str
@@ -231,7 +232,7 @@ class ReviewCluster:
     max_phash_distance: int
     max_dino_cosine: float
     max_bioclip_cosine: float
-    min_adjacency_distance: Optional[int]
+    min_adjacency_distance: int | None
     resolution: str
     reason: str
     relative_paths: str
@@ -239,7 +240,7 @@ class ReviewCluster:
 
 class UnionFind:
     def __init__(self) -> None:
-        self.parent: Dict[str, str] = {}
+        self.parent: dict[str, str] = {}
 
     def find(self, item: str) -> str:
         parent = self.parent.setdefault(item, item)
@@ -254,7 +255,7 @@ class UnionFind:
             self.parent[root_b] = root_a
 
 
-def _load_taxonomy_expected_classes(crop_name: str, taxonomy_path: Optional[Path]) -> set[str]:
+def _load_taxonomy_expected_classes(crop_name: str, taxonomy_path: Path | None) -> set[str]:
     if taxonomy_path is None or not Path(taxonomy_path).exists():
         return set()
     payload = read_json(Path(taxonomy_path), default={}, expect_type=dict)
@@ -300,7 +301,7 @@ def _has_synthetic_hint(path_like: str) -> bool:
     return bool(_synthetic_hint_matches(path_like))
 
 
-def _synthetic_hint_matches(path_like: str) -> List[str]:
+def _synthetic_hint_matches(path_like: str) -> list[str]:
     normalized_relative = _normalize_relative_path(path_like)
     parts = [normalize_class_name(part) for part in normalized_relative.split("/") if normalize_class_name(part)]
     if len(parts) > 1:
@@ -308,7 +309,7 @@ def _synthetic_hint_matches(path_like: str) -> List[str]:
         # botrytis_bunch_rot trip rotation-augmentation detection.
         parts = parts[1:]
     tokens = [token for part in parts for token in normalize_class_name(Path(part).stem).split("_") if token]
-    matches: List[str] = []
+    matches: list[str] = []
     for index, token in enumerate(tokens):
         if token in SYNTHETIC_HINT_KEYWORDS and token != "rot":
             matches.append(token)
@@ -321,7 +322,7 @@ def _synthetic_hint_matches(path_like: str) -> List[str]:
     return matches
 
 
-def _normalized_path_tokens(path_like: str) -> List[str]:
+def _normalized_path_tokens(path_like: str) -> list[str]:
     normalized = normalize_class_name(path_like)
     return [token for token in normalized.split("_") if token]
 
@@ -331,7 +332,7 @@ def _stem_family_fingerprint(relative_path: str) -> str:
     tokens = [token for token in stem.split("_") if token]
     if not tokens:
         return ""
-    cleaned: List[str] = []
+    cleaned: list[str] = []
     for token in tokens:
         if token in STEM_NOISE_KEYWORDS:
             continue
@@ -485,7 +486,7 @@ def _compression_style(path_like: str, width: int, height: int) -> str:
     return suffix
 
 
-def _source_style_keyword_matches(path_like: str) -> List[str]:
+def _source_style_keyword_matches(path_like: str) -> list[str]:
     tokens = _normalized_path_tokens(path_like)
     normalized = "_".join(tokens)
     return [keyword for keyword in SOURCE_STYLE_RISK_KEYWORDS if keyword in normalized]
@@ -512,15 +513,15 @@ def _infer_source_style_group(record: ImageRecord) -> str:
     return SOURCE_STYLE_GROUP_UNKNOWN
 
 
-def _apply_source_style_risk(records: Sequence[ImageRecord]) -> List[Dict[str, Any]]:
-    groups: Dict[tuple[str, str], List[ImageRecord]] = defaultdict(list)
+def _apply_source_style_risk(records: Sequence[ImageRecord]) -> list[dict[str, Any]]:
+    groups: dict[tuple[str, str], list[ImageRecord]] = defaultdict(list)
     for record in records:
         group = str(record.source_style_group or SOURCE_STYLE_GROUP_UNKNOWN).strip()
         if group == SOURCE_STYLE_GROUP_UNKNOWN:
             continue
         groups[(record.normalized_class_name, group)].append(record)
 
-    rows: List[Dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
     for (class_name, group), group_records in sorted(groups.items(), key=lambda item: item[0]):
         keyword_hits = sorted(
             {hit for record in group_records for hit in _source_style_keyword_matches(record.relative_path)}
@@ -536,7 +537,7 @@ def _apply_source_style_risk(records: Sequence[ImageRecord]) -> List[Dict[str, A
                 if record.border_layout in {"light_frame", "dark_frame", "flat_frame", "letterbox_or_margin"}
             }
         )
-        risk_reasons: List[str] = []
+        risk_reasons: list[str] = []
         if has_web_or_screenshot:
             risk_reasons.append("web_or_screenshot_source_style")
         if keyword_hits:
@@ -609,11 +610,11 @@ def scan_class_root_dataset(
     *,
     class_root: Path,
     crop_name: str,
-    taxonomy_path: Optional[Path] = None,
-) -> tuple[List[ImageRecord], Dict[str, Any]]:
+    taxonomy_path: Path | None = None,
+) -> tuple[list[ImageRecord], dict[str, Any]]:
     expected_classes = _load_taxonomy_expected_classes(crop_name, taxonomy_path)
-    records: List[ImageRecord] = []
-    normalization_report: Dict[str, Any] = {
+    records: list[ImageRecord] = []
+    normalization_report: dict[str, Any] = {
         "crop_name": str(crop_name),
         "expected_classes": sorted(expected_classes),
         "raw_to_normalized": {},
@@ -695,7 +696,7 @@ def scan_class_root_dataset(
     return records, normalization_report
 
 
-def _refresh_record_availability(records: Sequence[ImageRecord]) -> Dict[str, int]:
+def _refresh_record_availability(records: Sequence[ImageRecord]) -> dict[str, int]:
     excluded_counts = {
         "missing_after_scan": 0,
         "unreadable_after_scan": 0,
@@ -719,7 +720,7 @@ def _refresh_record_availability(records: Sequence[ImageRecord]) -> Dict[str, in
     return excluded_counts
 
 
-def _adjacency_distance(a: ImageRecord, b: ImageRecord) -> Optional[int]:
+def _adjacency_distance(a: ImageRecord, b: ImageRecord) -> int | None:
     if a.normalized_class_name != b.normalized_class_name:
         return None
     return abs(int(a.class_order_index) - int(b.class_order_index))
@@ -784,9 +785,9 @@ def _classify_review_cluster(
 def _triage_review_clusters(
     *,
     review_pairs: Sequence[ReviewPair],
-    record_lookup: Dict[str, ImageRecord],
+    record_lookup: dict[str, ImageRecord],
     uf: UnionFind,
-) -> tuple[List[ReviewPair], List[ReviewCluster], List[ReviewCluster]]:
+) -> tuple[list[ReviewPair], list[ReviewCluster], list[ReviewCluster]]:
     if not review_pairs:
         return [], [], []
 
@@ -796,17 +797,17 @@ def _triage_review_clusters(
         key_b = f"{pair.class_b}::{pair.path_b}"
         cluster_uf.union(key_a, key_b)
 
-    cluster_pairs: Dict[str, List[ReviewPair]] = defaultdict(list)
-    cluster_paths: Dict[str, set[str]] = defaultdict(set)
+    cluster_pairs: dict[str, list[ReviewPair]] = defaultdict(list)
+    cluster_paths: dict[str, set[str]] = defaultdict(set)
     for pair in review_pairs:
         root = cluster_uf.find(f"{pair.class_a}::{pair.path_a}")
         cluster_pairs[root].append(pair)
         cluster_paths[root].add(pair.path_a)
         cluster_paths[root].add(pair.path_b)
 
-    cluster_rows: List[ReviewCluster] = []
-    unresolved_pairs: List[ReviewPair] = []
-    auto_resolved_clusters: List[ReviewCluster] = []
+    cluster_rows: list[ReviewCluster] = []
+    unresolved_pairs: list[ReviewPair] = []
+    auto_resolved_clusters: list[ReviewCluster] = []
 
     for cluster_index, root in enumerate(sorted(cluster_pairs.keys()), start=1):
         pairs = cluster_pairs[root]
@@ -883,7 +884,7 @@ def _clear_label_risk(record: ImageRecord) -> LabelRiskRecord:
 
 
 def _merge_label_risk(
-    label_risks: Dict[str, LabelRiskRecord],
+    label_risks: dict[str, LabelRiskRecord],
     *,
     record: ImageRecord,
     level: str,
@@ -913,9 +914,9 @@ def _build_label_risk_audit(
     review_pairs: Sequence[ReviewPair],
     auto_resolved_review_clusters: Sequence[ReviewCluster],
     blocking_conflicts: Sequence[ReviewPair],
-) -> tuple[Dict[str, LabelRiskRecord], List[Dict[str, Any]], Dict[str, Any]]:
+) -> tuple[dict[str, LabelRiskRecord], list[dict[str, Any]], dict[str, Any]]:
     record_lookup = {record.relative_path: record for record in records}
-    label_risks: Dict[str, LabelRiskRecord] = {record.relative_path: _clear_label_risk(record) for record in records}
+    label_risks: dict[str, LabelRiskRecord] = {record.relative_path: _clear_label_risk(record) for record in records}
 
     for pair in blocking_conflicts:
         for path in (pair.path_a, pair.path_b):
@@ -959,7 +960,7 @@ def _build_label_risk_audit(
                 score=0.45,
             )
 
-    review_candidates: List[Dict[str, Any]] = []
+    review_candidates: list[dict[str, Any]] = []
     for risk in sorted(
         label_risks.values(),
         key=lambda item: (
@@ -1008,8 +1009,8 @@ def _build_label_risk_audit(
     return label_risks, review_candidates, summary
 
 
-def _build_hash_groups(records: Sequence[ImageRecord], *, key_name: str) -> Dict[str, List[ImageRecord]]:
-    groups: Dict[str, List[ImageRecord]] = defaultdict(list)
+def _build_hash_groups(records: Sequence[ImageRecord], *, key_name: str) -> dict[str, list[ImageRecord]]:
+    groups: dict[str, list[ImageRecord]] = defaultdict(list)
     for record in records:
         key = str(getattr(record, key_name, "") or "").strip()
         if key:
@@ -1019,13 +1020,13 @@ def _build_hash_groups(records: Sequence[ImageRecord], *, key_name: str) -> Dict
 
 def _register_cross_class_conflicts(
     *,
-    groups: Dict[str, List[ImageRecord]],
+    groups: dict[str, list[ImageRecord]],
     conflict_reason: str,
-    blocking_conflicts: List[ReviewPair],
+    blocking_conflicts: list[ReviewPair],
     seen_pairs: set[tuple[str, str]],
 ) -> None:
     for _, values in groups.items():
-        grouped_by_class: Dict[str, List[ImageRecord]] = defaultdict(list)
+        grouped_by_class: dict[str, list[ImageRecord]] = defaultdict(list)
         for record in values:
             grouped_by_class[record.normalized_class_name].append(record)
         if len(grouped_by_class) < 2:
@@ -1064,11 +1065,11 @@ def _compute_pair_similarity(
     *,
     path_keys: Sequence[str],
     pairs: Iterable[tuple[str, str]],
-) -> Dict[tuple[str, str], float]:
+) -> dict[tuple[str, str], float]:
     if embeddings.size == 0:
         return {}
     index_by_path = {path: idx for idx, path in enumerate(path_keys)}
-    similarities: Dict[tuple[str, str], float] = {}
+    similarities: dict[tuple[str, str], float] = {}
     for path_a, path_b in pairs:
         idx_a = index_by_path.get(path_a)
         idx_b = index_by_path.get(path_b)
@@ -1080,9 +1081,9 @@ def _compute_pair_similarity(
 
 
 def _select_bioclip_candidate_pairs(
-    dino_pairs: Dict[tuple[str, str], float],
-    records_by_path: Dict[str, ImageRecord],
-) -> List[tuple[str, str]]:
+    dino_pairs: dict[tuple[str, str], float],
+    records_by_path: dict[str, ImageRecord],
+) -> list[tuple[str, str]]:
     return [
         pair
         for pair, dino_cosine in dino_pairs.items()
@@ -1118,7 +1119,7 @@ def _auto_merge_same_class_source_like_families(
     records: Sequence[ImageRecord],
     uf: UnionFind,
 ) -> None:
-    grouped: Dict[tuple[str, str, str], List[ImageRecord]] = defaultdict(list)
+    grouped: dict[tuple[str, str, str], list[ImageRecord]] = defaultdict(list)
     for record in records:
         if record.excluded_reason:
             continue
@@ -1164,9 +1165,9 @@ def _bundle_key_for_family(
 
 def _assign_splits_for_units(
     *,
-    units: List[tuple[str, List[ImageRecord]]],
+    units: list[tuple[str, list[ImageRecord]]],
     targets: tuple[int, int, int],
-) -> Dict[str, str]:
+) -> dict[str, str]:
     if len(units) < 3:
         raise ValueError("Need at least 3 units for grouped split assignment.")
     desired = {
@@ -1175,7 +1176,7 @@ def _assign_splits_for_units(
         "test": int(targets[2]),
     }
     used = {"continual": 0, "val": 0, "test": 0}
-    assignments: Dict[str, str] = {}
+    assignments: dict[str, str] = {}
     ordered = sorted(units, key=lambda item: (-len(item[1]), item[0]))
     # Seed one unit per split to avoid empty split artifacts.
     for split_name, (unit_id, unit_records) in zip(("continual", "val", "test"), ordered[:3]):
@@ -1192,13 +1193,13 @@ def _assign_splits_for_units(
         used[preferred] += size
     return assignments
 
-def _union_same_class_duplicates(valid_records: List[ImageRecord]) -> tuple[UnionFind, Dict[tuple[str, str], List[ImageRecord]]]:
+def _union_same_class_duplicates(valid_records: list[ImageRecord]) -> tuple[UnionFind, dict[tuple[str, str], list[ImageRecord]]]:
     """Merge same-class exact duplicates and source-like families before any embedding is computed."""
     uf = UnionFind()
     for record in valid_records:
         uf.find(record.relative_path)
 
-    by_hash: Dict[tuple[str, str], List[ImageRecord]] = defaultdict(list)
+    by_hash: dict[tuple[str, str], list[ImageRecord]] = defaultdict(list)
     for record in valid_records:
         by_hash[(record.normalized_class_name, record.exact_hash)].append(record)
     for (_, _), group in by_hash.items():
@@ -1213,19 +1214,19 @@ def _union_same_class_duplicates(valid_records: List[ImageRecord]) -> tuple[Unio
 
 
 def _encode_dino_neighbor_pairs(
-    class_to_records: Dict[str, List[ImageRecord]],
+    class_to_records: dict[str, list[ImageRecord]],
     *,
     dino_model_id: str,
     device: str,
     amp_dtype: Any,
     effective_batch_size: int,
     neighbors: int,
-    progress_fn: Optional[Callable[[str], None]],
-) -> Dict[str, Dict[tuple[str, str], float]]:
+    progress_fn: Callable[[str], None] | None,
+) -> dict[str, dict[tuple[str, str], float]]:
     """DINOv3 nearest-neighbour cosine pairs per class; the model is released afterwards."""
     import torch
 
-    class_dino_pairs_by_class: Dict[str, Dict[tuple[str, str], float]] = {}
+    class_dino_pairs_by_class: dict[str, dict[tuple[str, str], float]] = {}
     _progress(progress_fn, "Loading DINOv3 once for the full audit run.")
     dino_processor, dino_model = _load_dinov3_components(dino_model_id, device=device)
     dino_model.to(device)
@@ -1267,21 +1268,21 @@ def _encode_dino_neighbor_pairs(
 
 
 def _refine_pairs_with_bioclip(
-    class_dino_pairs_by_class: Dict[str, Dict[tuple[str, str], float]],
-    records_by_class_and_path: Dict[str, Dict[str, ImageRecord]],
+    class_dino_pairs_by_class: dict[str, dict[tuple[str, str], float]],
+    records_by_class_and_path: dict[str, dict[str, ImageRecord]],
     *,
     uf: UnionFind,
     bioclip_model_id: str,
     device: str,
     amp_dtype: Any,
     effective_batch_size: int,
-    progress_fn: Optional[Callable[[str], None]],
-) -> List[ReviewPair]:
+    progress_fn: Callable[[str], None] | None,
+) -> list[ReviewPair]:
     """Score DINOv3 candidate pairs with BioCLIP; merge near-duplicates in ``uf`` and return borderline pairs."""
     import torch
 
-    bioclip_scores: Dict[tuple[str, str], float] = {}
-    review_pairs: List[ReviewPair] = []
+    bioclip_scores: dict[tuple[str, str], float] = {}
+    review_pairs: list[ReviewPair] = []
     bioclip_candidates_by_class = {
         class_name: _select_bioclip_candidate_pairs(
             class_dino_pairs,
@@ -1379,16 +1380,16 @@ def _refine_pairs_with_bioclip(
 
 
 def _build_family_details(
-    families: Dict[tuple[str, str], List[ImageRecord]],
+    families: dict[tuple[str, str], list[ImageRecord]],
     *,
-    review_pairs: List[ReviewPair],
-    label_risk_by_path: Dict[str, Any],
-) -> tuple[Dict[tuple[str, str], Dict[str, Any]], set[str]]:
+    review_pairs: list[ReviewPair],
+    label_risk_by_path: dict[str, Any],
+) -> tuple[dict[tuple[str, str], dict[str, Any]], set[str]]:
     """Pick each family's canonical image, its role and whether it may enter val/test."""
     review_excluded_paths = {
         str(path) for pair in review_pairs for path in (pair.path_a, pair.path_b) if str(path).strip()
     }
-    family_details: Dict[tuple[str, str], Dict[str, Any]] = {}
+    family_details: dict[tuple[str, str], dict[str, Any]] = {}
     for family_key, items in families.items():
         ordered_items = sorted(items, key=lambda record: record.relative_path)
         canonical_record = _select_canonical_record(ordered_items)
@@ -1453,27 +1454,27 @@ def _build_family_details(
 
 @dataclass
 class _ClassSplitPlan:
-    family_assignments: Dict[str, str]
-    class_health: Dict[str, Any]
-    blocking_issues: List[str]
-    skipped_classes: List[Dict[str, Any]]
+    family_assignments: dict[str, str]
+    class_health: dict[str, Any]
+    blocking_issues: list[str]
+    skipped_classes: list[dict[str, Any]]
     skipped_class_names: set[str]
     included_class_names: set[str]
 
 
 def _assign_family_splits(
-    families: Dict[tuple[str, str], List[ImageRecord]],
-    family_details: Dict[tuple[str, str], Dict[str, Any]],
+    families: dict[tuple[str, str], list[ImageRecord]],
+    family_details: dict[tuple[str, str], dict[str, Any]],
     *,
-    valid_records: List[ImageRecord],
-    label_risk_by_path: Dict[str, Any],
+    valid_records: list[ImageRecord],
+    label_risk_by_path: dict[str, Any],
     under_min_eval_policy: str,
 ) -> _ClassSplitPlan:
     """Per class: health counts, skip/block decisions and the split of each eval-eligible bundle."""
-    family_assignments: Dict[str, str] = {}
-    class_health: Dict[str, Any] = {}
-    blocking_issues: List[str] = []
-    skipped_classes: List[Dict[str, Any]] = []
+    family_assignments: dict[str, str] = {}
+    class_health: dict[str, Any] = {}
+    blocking_issues: list[str] = []
+    skipped_classes: list[dict[str, Any]] = []
     skipped_class_names: set[str] = set()
     included_class_names: set[str] = set()
     for class_name in sorted({record.normalized_class_name for record in valid_records}):
@@ -1553,8 +1554,8 @@ def _assign_family_splits(
                 health_entry["runtime_action"] = "blocked"
                 blocking_issues.append(shortage_reason)
             continue
-        bundled_eval_families: Dict[str, List[ImageRecord]] = defaultdict(list)
-        bundle_to_family_ids: Dict[str, List[str]] = defaultdict(list)
+        bundled_eval_families: dict[str, list[ImageRecord]] = defaultdict(list)
+        bundle_to_family_ids: dict[str, list[str]] = defaultdict(list)
         for family_root, _items, detail in class_families:
             if not detail["eval_eligible"]:
                 continue
@@ -1601,15 +1602,15 @@ def _assign_family_splits(
 
 
 def _build_family_manifest_rows(
-    families: Dict[tuple[str, str], List[ImageRecord]],
-    family_details: Dict[tuple[str, str], Dict[str, Any]],
+    families: dict[tuple[str, str], list[ImageRecord]],
+    family_details: dict[tuple[str, str], dict[str, Any]],
     *,
-    family_assignments: Dict[str, str],
+    family_assignments: dict[str, str],
     skipped_class_names: set[str],
-    label_risk_by_path: Dict[str, Any],
-) -> List[Dict[str, Any]]:
+    label_risk_by_path: dict[str, Any],
+) -> list[dict[str, Any]]:
     """One row per image: its family, split and why it was routed to continual-only."""
-    manifest_rows: List[Dict[str, Any]] = []
+    manifest_rows: list[dict[str, Any]] = []
     for (class_name, family_root), items in sorted(families.items(), key=lambda item: (item[0][0], item[0][1])):
         family_detail = family_details[(class_name, family_root)]
         family_id = f"{class_name}__{family_root[:12]}"
@@ -1626,7 +1627,7 @@ def _build_family_manifest_rows(
                 if bool(family_detail["eval_eligible"]) and is_family_canonical
                 else "continual"
             )
-            train_only_reasons: List[str] = []
+            train_only_reasons: list[str] = []
             if item.synthetic_hint:
                 train_only_reasons.append("synthetic_hint")
             if item.eval_quality_risk:
@@ -1692,15 +1693,15 @@ def build_grouped_dataset_plan(
     crop_name: str,
     part_name: str = "unspecified",
     artifact_root: Path,
-    taxonomy_path: Optional[Path] = None,
+    taxonomy_path: Path | None = None,
     dino_model_id: str = DEFAULT_DINOV3_MODEL_ID,
     bioclip_model_id: str = DEFAULT_BIOCLIP_MODEL_ID,
     device: str = "cpu",
     batch_size: int = 16,
     neighbors: int = DEFAULT_NEIGHBORS,
     under_min_eval_policy: str = "block",
-    progress_fn: Optional[Callable[[str], None]] = None,
-) -> Dict[str, Any]:
+    progress_fn: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
     """Audit a class-root dataset and propose a duplicate-aware continual/val/test split.
 
     Phases: scan and hash, merge exact duplicates, DINOv3 neighbour pairs, BioCLIP refinement, review triage,
@@ -1743,14 +1744,14 @@ def build_grouped_dataset_plan(
         )
     valid_records = [record for record in records if not record.excluded_reason]
     source_style_group_rows = _apply_source_style_risk(valid_records)
-    class_to_records: Dict[str, List[ImageRecord]] = defaultdict(list)
+    class_to_records: dict[str, list[ImageRecord]] = defaultdict(list)
     for record in valid_records:
         class_to_records[record.normalized_class_name].append(record)
     records_by_class_and_path = {
         name: {record.relative_path: record for record in items} for name, items in class_to_records.items()
     }
 
-    blocking_conflicts: List[ReviewPair] = []
+    blocking_conflicts: list[ReviewPair] = []
     seen_blocking_pairs: set[tuple[str, str]] = set()
     global_exact_hash_groups = _build_hash_groups(valid_records, key_name="exact_hash")
     global_phash_groups = _build_hash_groups(valid_records, key_name="phash_hex")
@@ -1817,7 +1818,7 @@ def build_grouped_dataset_plan(
         ),
     )
 
-    families: Dict[tuple[str, str], List[ImageRecord]] = defaultdict(list)
+    families: dict[tuple[str, str], list[ImageRecord]] = defaultdict(list)
     for record in valid_records:
         root_id = uf.find(record.relative_path)
         families[(record.normalized_class_name, root_id)].append(record)

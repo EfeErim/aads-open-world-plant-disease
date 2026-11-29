@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any, Callable, Mapping
+from typing import Any
 
 RUN_STATE_OPERATOR_OVERRIDE_NAMES = (
     "M2_RUN_PROBLEM_ONLY_DEMO",

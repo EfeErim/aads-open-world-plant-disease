@@ -8,8 +8,9 @@ import inspect
 import logging
 import os
 import time
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, cast
+from typing import Any, cast
 
 import torch
 import torch.nn as nn
@@ -123,7 +124,7 @@ def compute_logitnorm_loss(
     labels: torch.Tensor,
     *,
     tau: float,
-    weight: Optional[torch.Tensor] = None,
+    weight: torch.Tensor | None = None,
     label_smoothing: float = 0.0,
 ) -> torch.Tensor:
     normalized_logits = _normalize_logits_for_logitnorm(logits, tau=float(tau))
@@ -143,17 +144,17 @@ class ContinualSDLoRATrainer:
         self.config.validate()
 
         self.device = resolve_runtime_device(self.config.device)
-        self.backbone: Optional[nn.Module] = None
-        self.adapter_model: Optional[nn.Module] = None
-        self.classifier: Optional[nn.Linear] = None
-        self.fusion: Optional[MultiScaleFeatureFusion] = None
-        self.optimizer: Optional[torch.optim.Optimizer] = None
-        self.scheduler: Optional[torch.optim.lr_scheduler._LRScheduler | torch.optim.lr_scheduler.LRScheduler] = None
+        self.backbone: nn.Module | None = None
+        self.adapter_model: nn.Module | None = None
+        self.classifier: nn.Linear | None = None
+        self.fusion: MultiScaleFeatureFusion | None = None
+        self.optimizer: torch.optim.Optimizer | None = None
+        self.scheduler: torch.optim.lr_scheduler._LRScheduler | torch.optim.lr_scheduler.LRScheduler | None = None
         self.scaler = build_grad_scaler(self.device, self.config.mixed_precision)
         self.current_epoch = 0
         self.optimizer_steps = 0
-        self.class_to_idx: Dict[str, int] = {}
-        self.target_modules_resolved: List[str] = []
+        self.class_to_idx: dict[str, int] = {}
+        self.target_modules_resolved: list[str] = []
         self.ood_detector = ContinualOODDetector(
             threshold_factor=self.config.ood_threshold_factor,
             primary_score_method=resolve_runtime_primary_score_method(self.config.ood_primary_score_method),
@@ -179,7 +180,7 @@ class ContinualSDLoRATrainer:
             react_apply_during_calibration=self.config.react_apply_during_calibration,
             react_apply_during_inference=self.config.react_apply_during_inference,
         )
-        self.ber_loss: Optional[BERLoss] = None
+        self.ber_loss: BERLoss | None = None
         self._is_initialized = False
         self._contract = self.config.as_contract_dict()
         self._config_hash = compute_config_hash(self._contract)
@@ -189,21 +190,21 @@ class ContinualSDLoRATrainer:
         self._planned_epochs = int(max(1, self.config.num_epochs))
         self._accumulation_counter = 0
         self._last_grad_norm = 0.0
-        self.best_metric_state: Dict[str, Any] = {}
-        self._idx_to_class: Dict[int, str] = {}
-        self._trainable_params_cache: Optional[List[torch.nn.Parameter]] = None
-        self._ood_calibration_loader: Optional[Iterable[Dict[str, torch.Tensor]]] = None
-        self._oe_loader: Optional[Iterable[Dict[str, torch.Tensor]]] = None
-        self._oe_loader_iter: Optional[Iterator[Dict[str, torch.Tensor]]] = None
+        self.best_metric_state: dict[str, Any] = {}
+        self._idx_to_class: dict[int, str] = {}
+        self._trainable_params_cache: list[torch.nn.Parameter] | None = None
+        self._ood_calibration_loader: Iterable[dict[str, torch.Tensor]] | None = None
+        self._oe_loader: Iterable[dict[str, torch.Tensor]] | None = None
+        self._oe_loader_iter: Iterator[dict[str, torch.Tensor]] | None = None
         self._active_training_stage = "main"
-        self._optimizer_override: Optional[Dict[str, float]] = None
+        self._optimizer_override: dict[str, float] | None = None
         self.class_balance_runtime = (
             dict(self.config.extra.get("class_balance", {}))
             if isinstance(self.config.extra.get("class_balance"), dict)
             else {}
         )
-        self.class_balance_weights: Optional[torch.Tensor] = None
-        self._classifier_rebalance_log_priors: Optional[torch.Tensor] = None
+        self.class_balance_weights: torch.Tensor | None = None
+        self._classifier_rebalance_log_priors: torch.Tensor | None = None
         configure_runtime_reproducibility(self.config, np_module=np)
         self._refresh_class_index_cache()
 
@@ -242,7 +243,7 @@ class ContinualSDLoRATrainer:
             return True
         return any(self._idx_to_class.get(idx) != name for name, idx in self.class_to_idx.items())
 
-    def _trainable_parameters(self) -> List[torch.nn.Parameter]:
+    def _trainable_parameters(self) -> list[torch.nn.Parameter]:
         if self._trainable_params_cache is None:
             if self.adapter_model is None or self.classifier is None or self.fusion is None:
                 raise RuntimeError("initialize_engine() must be called before setup_optimizer().")
@@ -287,14 +288,14 @@ class ContinualSDLoRATrainer:
         # last measured post-step norm instead of scanning all gradients again.
         return float(getattr(self, "_last_grad_norm", 0.0))
 
-    def set_preferred_ood_calibration_loader(self, loader: Iterable[Dict[str, torch.Tensor]]) -> None:
+    def set_preferred_ood_calibration_loader(self, loader: Iterable[dict[str, torch.Tensor]]) -> None:
         self._ood_calibration_loader = loader
 
-    def set_oe_loader(self, loader: Optional[Iterable[Dict[str, torch.Tensor]]]) -> None:
+    def set_oe_loader(self, loader: Iterable[dict[str, torch.Tensor]] | None) -> None:
         self._oe_loader = loader
         self._oe_loader_iter = None
 
-    def _next_oe_batch(self) -> Optional[Dict[str, torch.Tensor]]:
+    def _next_oe_batch(self) -> dict[str, torch.Tensor] | None:
         if not self.config.oe_enabled or self._oe_loader is None:
             return None
         if self._oe_loader_iter is None:
@@ -325,7 +326,7 @@ class ContinualSDLoRATrainer:
             f"{issue} No calibration loader is available for automatic OOD calibration before {operation}."
         )
 
-    def configure_training_plan(self, *, total_batches: int, num_epochs: Optional[int] = None) -> None:
+    def configure_training_plan(self, *, total_batches: int, num_epochs: int | None = None) -> None:
         self._planned_epochs, self._planned_scheduler_steps = plan_optimizer_steps(
             self.config, total_batches=total_batches, num_epochs=num_epochs
         )
@@ -342,7 +343,7 @@ class ContinualSDLoRATrainer:
         if self.scheduler is not None:
             self.scheduler.step()
 
-    def initialize_engine(self, class_to_idx: Optional[Dict[str, int]] = None) -> None:
+    def initialize_engine(self, class_to_idx: dict[str, int] | None = None) -> None:
         """Load the frozen backbone, apply LoRA wrappers and create the trainable fusion and classifier heads."""
         if class_to_idx:
             self.class_to_idx = dict(class_to_idx)
@@ -538,10 +539,10 @@ class ContinualSDLoRATrainer:
         self._adapter_wrapped = True
         return wrapped
 
-    def resolve_target_modules(self, model: nn.Module) -> List[str]:
+    def resolve_target_modules(self, model: nn.Module) -> list[str]:
         """Resolve all transformer linear modules excluding classifier/router heads."""
-        preferred: List[str] = []
-        fallback: List[str] = []
+        preferred: list[str] = []
+        fallback: list[str] = []
         for module_name, module in model.named_modules():
             if not isinstance(module, nn.Linear):
                 continue
@@ -557,7 +558,7 @@ class ContinualSDLoRATrainer:
             raise RuntimeError("No linear target modules resolved for all_linear_transformer strategy.")
         return resolved
 
-    def add_classes(self, new_class_names: Iterable[str]) -> Dict[str, int]:
+    def add_classes(self, new_class_names: Iterable[str]) -> dict[str, int]:
         """Expand the classifier while preserving learned weights for existing classes."""
         num_old = len(self.class_to_idx)
         for name in new_class_names:
@@ -661,7 +662,7 @@ class ContinualSDLoRATrainer:
         )
         return nn.functional.cross_entropy(adjusted_logits, labels)
 
-    def training_step(self, batch: Dict[str, torch.Tensor]) -> torch.Tensor:
+    def training_step(self, batch: dict[str, torch.Tensor]) -> torch.Tensor:
         if self.optimizer is None:
             raise RuntimeError("Optimizer is not configured. Call setup_optimizer().")
         images = batch["images"].to(self.device, non_blocking=True)
@@ -720,7 +721,7 @@ class ContinualSDLoRATrainer:
     def _compute_grad_norm(self) -> float:
         return compute_grad_norm(self.optimizer)
 
-    def train_batch(self, batch: Dict[str, torch.Tensor]) -> TrainBatchStats:
+    def train_batch(self, batch: dict[str, torch.Tensor]) -> TrainBatchStats:
         """Run one microbatch; step the optimizer every `grad_accumulation_steps` microbatches."""
         if self.optimizer is None:
             self.setup_optimizer()
@@ -791,17 +792,17 @@ class ContinualSDLoRATrainer:
     def has_pending_gradients(self) -> bool:
         return self._accumulation_counter > 0
 
-    def flush_pending_gradients(self) -> Optional[float]:
+    def flush_pending_gradients(self) -> float | None:
         """Apply an optimizer step for a partial accumulation window, e.g. at the end of an epoch."""
         if self.optimizer is None or not self.has_pending_gradients():
             return None
         return self._apply_optimizer_step()
 
-    def calibrate_ood(self, loader: Iterable[Dict[str, torch.Tensor]]) -> Dict[str, float | str]:
+    def calibrate_ood(self, loader: Iterable[dict[str, torch.Tensor]]) -> dict[str, float | str]:
         self._ood_calibration_loader = loader
         return calibrate_trainer_ood(self, loader)
 
-    def configure_classifier_rebalance_stage(self, *, log_priors: Optional[torch.Tensor] = None) -> None:
+    def configure_classifier_rebalance_stage(self, *, log_priors: torch.Tensor | None = None) -> None:
         if self.adapter_model is None or self.classifier is None or self.fusion is None:
             raise RuntimeError("Classifier rebalance requires an initialized engine.")
         self._active_training_stage = "classifier_rebalance"
@@ -840,13 +841,13 @@ class ContinualSDLoRATrainer:
         self.optimizer.zero_grad(set_to_none=True)
         self._last_grad_norm = 0.0
 
-    def predict_with_ood(self, images: torch.Tensor) -> Dict[str, Any]:
+    def predict_with_ood(self, images: torch.Tensor) -> dict[str, Any]:
         results = self.predict_with_ood_batch(images)
         if not results:
             raise RuntimeError("Cannot predict an empty image batch.")
         return results[0]
 
-    def predict_with_ood_batch(self, images: torch.Tensor) -> list[Dict[str, Any]]:
+    def predict_with_ood_batch(self, images: torch.Tensor) -> list[dict[str, Any]]:
         if self.adapter_model is None or self.classifier is None or self.fusion is None:
             raise RuntimeError("Cannot predict before adapter, classifier, and fusion are initialized.")
         if images.ndim == 3:
@@ -871,18 +872,18 @@ class ContinualSDLoRATrainer:
             idx_to_class=self._idx_to_class,
         )
 
-    def _metadata_payload(self) -> Dict[str, Any]:
+    def _metadata_payload(self) -> dict[str, Any]:
         return build_trainer_metadata_payload(self)
 
     def snapshot_training_state(self) -> TrainingCheckpointPayload:
         return snapshot_trainer_training_state(self, np_module=np)
 
-    def restore_training_state(self, payload: TrainingCheckpointPayload | Dict[str, Any]) -> TrainingCheckpointPayload:
+    def restore_training_state(self, payload: TrainingCheckpointPayload | dict[str, Any]) -> TrainingCheckpointPayload:
         return restore_trainer_training_state(self, payload, np_module=np)
 
     def save_adapter(self, output_dir: str) -> Path:
         self._ensure_ood_calibrated(operation="save_adapter()")
         return save_trainer_adapter(self, output_dir)
 
-    def load_adapter(self, adapter_dir: str) -> Dict[str, Any]:
+    def load_adapter(self, adapter_dir: str) -> dict[str, Any]:
         return load_trainer_adapter(self, adapter_dir, peft_model_cls=PeftModel)
