@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from aads.colab import notebooks_bootstrap as nb_bootstrap
-from aads.colab.git_utils import build_repo_access_url
+from aads.colab.git_utils import github_auth_env
 
 
 def _make_repo(root: Path) -> Path:
@@ -69,11 +69,34 @@ def test_ensure_repo_root_raises_when_clone_fails(tmp_path: Path, monkeypatch):
         nb_bootstrap.ensure_repo_root(clone_target=tmp_path / "missing", github_token="")
 
 
-def test_build_repo_access_url_only_adds_tokens_to_https_urls():
-    assert build_repo_access_url("https://github.com/a/b.git", "tok") == "https://x-access-token:tok@github.com/a/b.git"
-    assert build_repo_access_url("https://old@github.com/a/b.git", "tok") == "https://x-access-token:tok@github.com/a/b.git"
-    assert build_repo_access_url("git@github.com:a/b.git", "tok") == "git@github.com:a/b.git"
-    assert build_repo_access_url("https://github.com/a/b.git", None) == "https://github.com/a/b.git"
+def test_github_auth_env_scopes_the_token_to_github_without_exposing_it(monkeypatch):
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+
+    env = github_auth_env("tok")
+
+    assert env["GIT_CONFIG_COUNT"] == "2"
+    assert env["GIT_CONFIG_KEY_1"] == "http.https://github.com/.extraheader"
+    assert env["GIT_CONFIG_VALUE_1"] == "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dG9r"
+    assert env["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_ensure_repo_root_keeps_the_token_out_of_the_clone_url(tmp_path: Path, monkeypatch):
+    found = iter([None, _make_repo(tmp_path / "cloned")])
+    calls = []
+    monkeypatch.delenv("GIT_CONFIG_COUNT", raising=False)
+    monkeypatch.setattr(nb_bootstrap, "find_repo_root", lambda: next(found))
+    monkeypatch.setattr(
+        nb_bootstrap.subprocess, "run", lambda args, **kwargs: calls.append((args, kwargs.get("env"))) or _completed()
+    )
+
+    nb_bootstrap.ensure_repo_root(
+        clone_target=tmp_path / "clone", repo_url="https://github.com/example/repo.git", github_token="tok"
+    )
+
+    clone_args, clone_env = calls[0]
+    assert "tok" not in " ".join(clone_args)
+    assert "https://github.com/example/repo.git" in clone_args
+    assert clone_env["GIT_CONFIG_KEY_0"] == "http.https://github.com/.extraheader"
 
 
 def test_bootstrap_notebook_puts_repo_on_sys_path_and_skips_pip_outside_colab(tmp_path: Path, monkeypatch, capsys):

@@ -12,7 +12,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from aads.colab.git_utils import build_repo_access_url
+from aads.colab.git_utils import github_auth_env
 from aads.colab.repo_bootstrap import (
     COLAB_CLONE_TARGET,
     find_repo_root,
@@ -91,13 +91,13 @@ def ensure_repo_root(
     if clone_target.exists() and not is_repo_root(clone_target):
         shutil.rmtree(clone_target)
 
-    clone_url = build_repo_access_url(repo_url, github_token)
     clone_target.parent.mkdir(parents=True, exist_ok=True)
-    clone_args = ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", clone_url, str(clone_target)]
+    clone_args = ["git", "clone", "--depth", "1", "--filter=blob:none", "--sparse", repo_url, str(clone_target)]
     print(f"[BOOTSTRAP] Sparse cloning repo to {clone_target}...")
     completed = subprocess.run(
         clone_args,
         check=False,
+        env=github_auth_env(github_token) if github_token else None,
     )
 
     if completed.returncode == 0:
@@ -238,16 +238,16 @@ def bootstrap_repo_root(repo_url: str | None = None) -> Path:
         return repo_root
 
     token = resolve_github_token()
-    clone_url = build_repo_access_url(repo_url, token)
     clone_target.parent.mkdir(parents=True, exist_ok=True)
     print("[SETUP] Repository not found locally. Cloning the latest demo code...", flush=True)
 
     completed = subprocess.run(
-        ["git", "clone", "--depth", "1", clone_url, str(clone_target)],
+        ["git", "clone", "--depth", "1", repo_url, str(clone_target)],
         check=False,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        env=github_auth_env(token) if token else None,
     )
     if completed.stdout:
         print(completed.stdout)

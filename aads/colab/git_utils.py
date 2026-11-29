@@ -62,17 +62,6 @@ def _git_remote_url(repo_root: Path, remote_name: str) -> str:
     return str(completed.stdout or "").strip()
 
 
-def _build_authenticated_remote_url(repo_url: str, token: str) -> str:
-    parsed = urlsplit(str(repo_url or "").strip())
-    if parsed.scheme != "https" or not parsed.netloc:
-        raise RuntimeError(
-            "GitHub auto-push currently supports only HTTPS remotes. "
-            "Set origin to an https:// URL or disable auto-push."
-        )
-    netloc = parsed.netloc.split("@", 1)[-1]
-    return urlunsplit((parsed.scheme, f"x-access-token:{token}@{netloc}", parsed.path, parsed.query, parsed.fragment))
-
-
 def _clean_https_remote_url(repo_url: str) -> str:
     parsed = urlsplit(str(repo_url or "").strip())
     if parsed.scheme != "https" or not parsed.netloc:
@@ -254,12 +243,16 @@ def _realign_local_branch_to_remote(repo: Path, *, remote_name: str, branch: str
     return True
 
 
-def _run_git_ls_remote_with_token(*, remote_url: str, token: str, ref: str = "HEAD") -> subprocess.CompletedProcess[str]:
-    clean_remote_url = _clean_https_remote_url(remote_url)
+def github_auth_env(token: str) -> dict[str, str]:
+    """The current environment plus a ``github.com``-only auth header for one git command.
+
+    The header lives in ``GIT_CONFIG_*`` variables, so the token never appears in a URL, in the
+    command line or in the ``.git/config`` of a clone, and git sends it to no other host.
+    """
     auth_value = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
     env = os.environ.copy()
     try:
-        config_count = int(str(env.get("GIT_CONFIG_COUNT", "0") or "0"))
+        config_count = int(env.get("GIT_CONFIG_COUNT", "0") or "0")
     except ValueError:
         config_count = 0
     env["GIT_CONFIG_COUNT"] = str(config_count + 1)
@@ -267,6 +260,12 @@ def _run_git_ls_remote_with_token(*, remote_url: str, token: str, ref: str = "HE
     env[f"GIT_CONFIG_VALUE_{config_count}"] = f"AUTHORIZATION: basic {auth_value}"
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GCM_INTERACTIVE"] = "Never"
+    return env
+
+
+def _run_git_ls_remote_with_token(*, remote_url: str, token: str, ref: str = "HEAD") -> subprocess.CompletedProcess[str]:
+    clean_remote_url = _clean_https_remote_url(remote_url)
+    env = github_auth_env(token)
     return subprocess.run(
         ["git", "ls-remote", clean_remote_url, ref],
         check=False,
@@ -279,17 +278,7 @@ def _run_git_ls_remote_with_token(*, remote_url: str, token: str, ref: str = "HE
 
 def _run_git_push_with_token(*, repo: Path, remote_url: str, token: str, branch: str) -> None:
     clean_remote_url = _clean_https_remote_url(remote_url)
-    auth_value = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
-    env = os.environ.copy()
-    try:
-        config_count = int(str(env.get("GIT_CONFIG_COUNT", "0") or "0"))
-    except ValueError:
-        config_count = 0
-    env["GIT_CONFIG_COUNT"] = str(config_count + 1)
-    env[f"GIT_CONFIG_KEY_{config_count}"] = "http.https://github.com/.extraheader"
-    env[f"GIT_CONFIG_VALUE_{config_count}"] = f"AUTHORIZATION: basic {auth_value}"
-    env["GIT_TERMINAL_PROMPT"] = "0"
-    env["GCM_INTERACTIVE"] = "Never"
+    env = github_auth_env(token)
     completed = subprocess.run(
         ["git", "push", clean_remote_url, f"HEAD:{branch}"],
         cwd=str(repo),
@@ -318,17 +307,6 @@ def _run_git_push_with_token(*, repo: Path, remote_url: str, token: str, branch:
             f"GitHub push failed with exit code {completed.returncode}. "
             f"Output:\n{output.strip() or '<no output>'}{permission_hint}"
         )
-
-
-def build_repo_access_url(repo_url: str, token: str | None) -> str:
-    """Return an HTTPS clone URL carrying ``token``; non-HTTPS URLs and empty tokens pass through."""
-    cleaned_url = str(repo_url or "").strip()
-    if not cleaned_url or not token:
-        return cleaned_url
-    try:
-        return _build_authenticated_remote_url(cleaned_url, token)
-    except RuntimeError:
-        return cleaned_url
 
 
 def mirror_path_to_repo(
