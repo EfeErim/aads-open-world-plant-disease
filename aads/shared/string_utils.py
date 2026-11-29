@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 
-def normalize_class_name(name: str) -> str:
+def normalize_class_name(name: str | None) -> str:
     """Normalize a class name for dataset layout consistency."""
     normalized = str(name or "").strip().lower()
     for token in (" ", "-", "/", "\\"):

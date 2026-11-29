@@ -13,7 +13,7 @@ authors = [{name = "Efe Erim"}]
 dynamic = ["dependencies"]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "ruff==0.17.3"]
+dev = ["mypy==2.4.1", "pytest==9.2.0", "ruff==0.17.3"]
 # The router's BioCLIP stage; Colab installs it from requirements_colab.txt.
 inference = ["open-clip-torch~=3.3.0"]
 
@@ -35,6 +35,11 @@ cache_dir = ".runtime_tmp/.pytest_cache"
 addopts = ["--tb=short", "--strict-markers"]
 markers = ["integration: integration tests"]
 filterwarnings = ["ignore::DeprecationWarning", "ignore::UserWarning"]
+
+[tool.mypy]
+files = ["aads"]
+# torch, transformers and open_clip ship partial or no type information.
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120

@@ -199,7 +199,7 @@ def select_and_apply_real_ood_dev_policy(
     if loader_size(ood_dev_loader) <= 0:
         return None
     id_dev_loader = loaders.get("val") if loader_size(loaders.get("val")) > 0 else loaders.get("train")
-    if loader_size(id_dev_loader) <= 0:
+    if id_dev_loader is None or loader_size(id_dev_loader) <= 0:
         return None
     evaluator = evaluate_model_with_artifact_metrics if evaluate_fn is None else evaluate_fn
     dev_evaluation = evaluator(

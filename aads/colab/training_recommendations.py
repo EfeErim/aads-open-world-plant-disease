@@ -65,8 +65,11 @@ def _manifest_class_counts(payload: dict[str, Any]) -> dict[str, int]:
             class_name = normalize_class_name(entry.get("class_name", ""))
             if not class_name:
                 continue
+            raw_count = entry.get("reference_image_count", entry.get("image_count"))
+            if raw_count is None:
+                continue
             try:
-                counts[class_name] = int(entry.get("reference_image_count", entry.get("image_count")))
+                counts[class_name] = int(raw_count)
             except (TypeError, ValueError):
                 continue
     if counts:

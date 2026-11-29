@@ -10,6 +10,7 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 from aads.colab.git_utils import build_repo_access_url
 from aads.colab.repo_bootstrap import (
@@ -137,7 +138,7 @@ def bootstrap_notebook(
     auto_clone_repo: bool = True,
 ) -> dict:
     """Bootstrap a Colab notebook with all necessary setup."""
-    result = {
+    result: dict[str, Any] = {
         "ROOT": None,
         "IN_COLAB": running_in_colab(),
         "GH_TOKEN": "",

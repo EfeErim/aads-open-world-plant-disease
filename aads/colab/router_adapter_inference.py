@@ -147,7 +147,7 @@ def _extract_top_crop_candidates(analysis: RouterAnalysisResult, *, top_candidat
     best_by_crop: dict[str, dict[str, Any]] = {}
     for detection in analysis.detections:
         crop_name = str(detection.crop or "unknown").strip().lower() or "unknown"
-        candidate = {
+        candidate: dict[str, Any] = {
             "crop": crop_name,
             "part": str(detection.part or "unknown").strip().lower() or "unknown",
             "crop_confidence": float(detection.crop_confidence),

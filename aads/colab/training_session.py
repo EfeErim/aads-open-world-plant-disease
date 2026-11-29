@@ -7,7 +7,7 @@ import contextlib
 import gc
 import logging
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -255,7 +255,7 @@ def persist_validation_artifacts(
     emit_metric_gate: bool = True,
     ood_labels: list[int] | None = None,
     ood_scores: list[float] | None = None,
-    ood_scores_by_method: dict[str, list[float]] | None = None,
+    ood_scores_by_method: dict[str, Sequence[float]] | None = None,
     sure_ds_f1: float | None = None,
     conformal_empirical_coverage: float | None = None,
     conformal_avg_set_size: float | None = None,

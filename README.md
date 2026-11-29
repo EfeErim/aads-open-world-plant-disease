@@ -90,7 +90,7 @@ Local development (Python 3.11):
 
 ```bash
 pip install -e ".[dev]"
-ruff check aads scripts tests && pytest --runintegration
+ruff check aads scripts tests && mypy && pytest --runintegration
 ```
 
 Local inference also needs the router's BioCLIP stage: `pip install -e ".[inference]"`.

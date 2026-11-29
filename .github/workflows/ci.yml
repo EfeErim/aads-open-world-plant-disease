@@ -29,4 +29,5 @@ jobs:
       - name: Check
         run: |
           ruff check aads scripts tests
+          mypy
           pytest -q --runintegration

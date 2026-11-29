@@ -174,11 +174,11 @@ def build_adamw_optimizer(
     device: torch.device,
 ) -> torch.optim.Optimizer:
     resolved_parameters = list(parameters)
-    base_kwargs = {
+    base_kwargs: dict[str, Any] = {
         "lr": float(lr),
         "weight_decay": float(weight_decay),
     }
-    candidate_kwargs = []
+    candidate_kwargs: list[dict[str, Any]] = []
     if device.type == "cuda":
         if _optimizer_supports_kwarg(torch.optim.AdamW, "fused"):
             candidate_kwargs.append({**base_kwargs, "fused": True})
