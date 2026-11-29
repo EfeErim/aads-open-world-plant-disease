@@ -9,10 +9,7 @@ from aads.training.services.config_surface import (
     DEFAULT_BACKBONE_MODEL_NAME,
     normalize_continual_training_config,
 )
-from aads.training.services.ood_score_selection import (
-    SUPPORTED_REQUESTED_OOD_SCORE_METHODS,
-    normalize_requested_primary_score_method,
-)
+from aads.training.services.ood_score_selection import SUPPORTED_REQUESTED_OOD_SCORE_METHODS
 
 _CONFIG_EXTRA_EXCLUDED_KEYS = {
     "backbone",
@@ -31,27 +28,6 @@ _CONFIG_EXTRA_EXCLUDED_KEYS = {
     "seed",
     "deterministic",
 }
-
-
-def _resolve_radial_beta_range(ood: Dict[str, Any]) -> tuple[float, float]:
-    raw_range = ood.get("radial_beta_range", [0.5, 2.0])
-    if not isinstance(raw_range, (list, tuple)) or len(raw_range) < 2:
-        raw_range = [0.5, 2.0]
-    return float(raw_range[0]), float(raw_range[1])
-
-
-def _resolve_early_stopping_surface(
-    early_stopping: Dict[str, Any],
-    evaluation: Dict[str, Any],
-) -> tuple[str, str]:
-    metric = str(early_stopping.get("metric", evaluation.get("best_metric", "val_loss")))
-    mode = str(
-        early_stopping.get(
-            "mode",
-            "min" if metric in {"val_loss", "generalization_gap"} else "max",
-        )
-    )
-    return metric, mode
 
 
 def _collect_extra_training_fields(normalized: Dict[str, Any]) -> Dict[str, Any]:
@@ -81,7 +57,7 @@ class ContinualSDLoRAConfig:
     batch_size: int = 8
     device: str = "cuda"
     strict_model_loading: bool = False
-    ood_threshold_factor: float = 2.0
+    ood_threshold_factor: float = 3.0
     ood_primary_score_method: str = "auto"
     seed: int = 42
     deterministic: bool = True
@@ -132,13 +108,13 @@ class ContinualSDLoRAConfig:
     knn_chunk_size: int = 2048
     # --- SURE+/DS-F1-inspired Double Scoring ---
     sure_enabled: bool = True
-    sure_semantic_percentile: float = 95.0
-    sure_confidence_percentile: float = 90.0
+    sure_semantic_percentile: float = 90.0
+    sure_confidence_percentile: float = 97.0
     # --- Conformal Prediction ---
     conformal_enabled: bool = True
     conformal_alpha: float = 0.05
-    conformal_method: str = "threshold"
-    conformal_raps_lambda: float = 0.0
+    conformal_method: str = "raps"
+    conformal_raps_lambda: float = 0.2
     conformal_raps_k_reg: int = 1
     oe_enabled: bool = True
     oe_loss_weight: float = 0.5
@@ -358,119 +334,102 @@ class ContinualSDLoRAConfig:
 
     @classmethod
     def from_training_config(cls, training_continual: Dict[str, Any]) -> "ContinualSDLoRAConfig":
-        """Build from `training.continual` dictionary."""
-        normalized = normalize_continual_training_config(
-            training_continual,
-            model_name=str(training_continual.get("backbone", {}).get("model_name", DEFAULT_BACKBONE_MODEL_NAME)),
-            device=training_continual.get("device", "cuda"),
-        )
-        backbone = normalized.get("backbone", {})
-        adapter = normalized.get("adapter", {})
-        fusion = normalized.get("fusion", {})
-        ood = normalized.get("ood", {})
-        optimization = normalized.get("optimization", {})
-        scheduler = optimization.get("scheduler", {}) if isinstance(optimization, dict) else {}
-        early_stopping = normalized.get("early_stopping", {})
-        evaluation = normalized.get("evaluation", {})
-        classifier_rebalance = normalized.get("classifier_rebalance", {})
-        radial_beta_min, radial_beta_max = _resolve_radial_beta_range(ood)
-        raw_energy_temperature_range = list(ood.get("energy_temperature_range", [0.5, 3.0]))
-        if len(raw_energy_temperature_range) < 2:
-            raw_energy_temperature_range = [0.5, 3.0]
-        early_stopping_metric, early_stopping_mode = _resolve_early_stopping_surface(
-            early_stopping,
-            evaluation,
-        )
+        """Build from the `training.continual` block.
+
+        `normalize_continual_training_config` fills every default and coerces every type, so the
+        values are read here as they are.
+        """
+        normalized = normalize_continual_training_config(training_continual)
+        adapter = normalized["adapter"]
+        fusion = normalized["fusion"]
+        ood = normalized["ood"]
+        optimization = normalized["optimization"]
+        scheduler = optimization["scheduler"]
+        early_stopping = normalized["early_stopping"]
+        evaluation = normalized["evaluation"]
+        rebalance = normalized["classifier_rebalance"]
 
         config = cls(
-            backbone_model_name=str(backbone.get("model_name", DEFAULT_BACKBONE_MODEL_NAME)),
-            target_modules_strategy=str(adapter.get("target_modules_strategy", "all_linear_transformer")),
-            fusion_layers=[int(v) for v in fusion.get("layers", [2, 5, 8, 11])],
-            fusion_output_dim=int(fusion.get("output_dim", 768)),
-            fusion_dropout=float(fusion.get("dropout", 0.1)),
-            fusion_gating=str(fusion.get("gating", "softmax")),
-            lora_r=int(adapter.get("lora_r", 16)),
-            lora_alpha=int(adapter.get("lora_alpha", 16)),
-            lora_dropout=float(adapter.get("lora_dropout", 0.1)),
-            learning_rate=float(normalized.get("learning_rate", 1e-4)),
-            weight_decay=float(normalized.get("weight_decay", 0.01)),
-            num_epochs=int(normalized.get("num_epochs", 10)),
-            batch_size=int(normalized.get("batch_size", 8)),
-            device=str(normalized.get("device", "cuda")),
-            strict_model_loading=bool(normalized.get("strict_model_loading", False)),
-            ood_threshold_factor=float(ood.get("threshold_factor", 2.0)),
-            ood_primary_score_method=normalize_requested_primary_score_method(
-                ood.get("primary_score_method", "auto")
-            ),
-            ber_enabled=bool(ood.get("ber_enabled", False)),
-            ber_lambda_old=float(ood.get("ber_lambda_old", 0.1)),
-            ber_lambda_new=float(ood.get("ber_lambda_new", 0.1)),
-            ber_warmup_steps=int(ood.get("ber_warmup_steps", 50)),
-            energy_temperature_mode=str(ood.get("energy_temperature_mode", "fixed")),
-            energy_temperature=float(ood.get("energy_temperature", 1.0)),
-            energy_temperature_min=float(raw_energy_temperature_range[0]),
-            energy_temperature_max=float(raw_energy_temperature_range[1]),
-            energy_temperature_steps=int(ood.get("energy_temperature_steps", 16)),
-            react_enabled=bool(ood.get("react_enabled", False)),
-            react_percentile=float(ood.get("react_percentile", 0.99)),
-            react_apply_during_calibration=bool(ood.get("react_apply_during_calibration", True)),
-            react_apply_during_inference=bool(ood.get("react_apply_during_inference", True)),
-            radial_l2_enabled=bool(ood.get("radial_l2_enabled", True)),
-            radial_beta_min=radial_beta_min,
-            radial_beta_max=radial_beta_max,
-            radial_beta_steps=int(ood.get("radial_beta_steps", 16)),
-            knn_backend=str(ood.get("knn_backend", "auto")),
-            knn_chunk_size=int(ood.get("knn_chunk_size", 2048)),
-            sure_enabled=bool(ood.get("sure_enabled", True)),
-            sure_semantic_percentile=float(ood.get("sure_semantic_percentile", 95.0)),
-            sure_confidence_percentile=float(ood.get("sure_confidence_percentile", 90.0)),
-            conformal_enabled=bool(ood.get("conformal_enabled", True)),
-            conformal_alpha=float(ood.get("conformal_alpha", 0.05)),
-            conformal_method=str(ood.get("conformal_method", "threshold")),
-            conformal_raps_lambda=float(ood.get("conformal_raps_lambda", 0.0)),
-            conformal_raps_k_reg=int(ood.get("conformal_raps_k_reg", 1)),
-            oe_enabled=bool(ood.get("oe_enabled", True)),
-            oe_loss_weight=float(ood.get("oe_loss_weight", 0.5)),
-            oe_target=str(ood.get("oe_target", "uniform")),
-            oe_root=str(ood.get("oe_root", "") or ""),
-            classifier_rebalance_enabled=bool(classifier_rebalance.get("enabled", False)),
-            classifier_rebalance_epochs=int(classifier_rebalance.get("epochs", 3)),
-            classifier_rebalance_learning_rate=float(classifier_rebalance.get("learning_rate", 5e-5)),
-            classifier_rebalance_weight_decay=float(classifier_rebalance.get("weight_decay", 0.0)),
-            classifier_rebalance_sampler=str(classifier_rebalance.get("sampler", "weighted")),
-            classifier_rebalance_objective=str(
-                classifier_rebalance.get("objective", "logit_adjusted_cross_entropy")
-            ),
-            classifier_rebalance_logit_adjustment_tau=float(
-                classifier_rebalance.get("logit_adjustment_tau", 1.0)
-            ),
-            seed=int(normalized.get("seed", 42)),
-            deterministic=bool(normalized.get("deterministic", True)),
-            grad_accumulation_steps=int(optimization.get("grad_accumulation_steps", 4)),
-            max_grad_norm=float(optimization.get("max_grad_norm", 1.0)),
-            mixed_precision=str(optimization.get("mixed_precision", "auto")),
-            loss_name=str(optimization.get("loss_name", "logitnorm")),
-            logitnorm_tau=float(optimization.get("logitnorm_tau", 1.0)),
-            label_smoothing=float(optimization.get("label_smoothing", 0.0)),
-            scheduler_name=str(scheduler.get("name", "cosine")),
-            scheduler_warmup_ratio=float(scheduler.get("warmup_ratio", 0.1)),
-            scheduler_min_lr=float(scheduler.get("min_lr", 1e-6)),
-            scheduler_step_on=str(scheduler.get("step_on", "batch")),
-            early_stopping_enabled=bool(early_stopping.get("enabled", True)),
-            early_stopping_metric=early_stopping_metric,
-            early_stopping_mode=early_stopping_mode,
-            early_stopping_patience=int(early_stopping.get("patience", 5)),
-            early_stopping_min_delta=float(early_stopping.get("min_delta", 0.0)),
-            evaluation_best_metric=str(evaluation.get("best_metric", "val_loss")),
-            evaluation_emit_ood_gate=bool(evaluation.get("emit_ood_gate", True)),
-            evaluation_require_ood_for_gate=bool(evaluation.get("require_ood_for_gate", True)),
-            evaluation_ood_benchmark_min_classes=int(evaluation.get("ood_benchmark_min_classes", 3)),
-            evaluation_min_in_distribution_samples=int(evaluation.get("min_in_distribution_samples", 30)),
-            evaluation_min_ood_samples=int(evaluation.get("min_ood_samples", 30)),
-            evaluation_min_ood_samples_per_type=int(evaluation.get("min_ood_samples_per_type", 5)),
-            evaluation_gate_auxiliary_ood_diagnostics=bool(
-                evaluation.get("gate_auxiliary_ood_diagnostics", False)
-            ),
+            backbone_model_name=normalized["backbone"]["model_name"],
+            target_modules_strategy=adapter["target_modules_strategy"],
+            fusion_layers=fusion["layers"],
+            fusion_output_dim=fusion["output_dim"],
+            fusion_dropout=fusion["dropout"],
+            fusion_gating=fusion["gating"],
+            lora_r=adapter["lora_r"],
+            lora_alpha=adapter["lora_alpha"],
+            lora_dropout=adapter["lora_dropout"],
+            learning_rate=normalized["learning_rate"],
+            weight_decay=normalized["weight_decay"],
+            num_epochs=normalized["num_epochs"],
+            batch_size=normalized["batch_size"],
+            device=normalized["device"],
+            strict_model_loading=normalized["strict_model_loading"],
+            ood_threshold_factor=ood["threshold_factor"],
+            ood_primary_score_method=ood["primary_score_method"],
+            ber_enabled=ood["ber_enabled"],
+            ber_lambda_old=ood["ber_lambda_old"],
+            ber_lambda_new=ood["ber_lambda_new"],
+            ber_warmup_steps=ood["ber_warmup_steps"],
+            energy_temperature_mode=ood["energy_temperature_mode"],
+            energy_temperature=ood["energy_temperature"],
+            energy_temperature_min=ood["energy_temperature_range"][0],
+            energy_temperature_max=ood["energy_temperature_range"][1],
+            energy_temperature_steps=ood["energy_temperature_steps"],
+            react_enabled=ood["react_enabled"],
+            react_percentile=ood["react_percentile"],
+            react_apply_during_calibration=ood["react_apply_during_calibration"],
+            react_apply_during_inference=ood["react_apply_during_inference"],
+            radial_l2_enabled=ood["radial_l2_enabled"],
+            radial_beta_min=ood["radial_beta_range"][0],
+            radial_beta_max=ood["radial_beta_range"][1],
+            radial_beta_steps=ood["radial_beta_steps"],
+            knn_backend=ood["knn_backend"],
+            knn_chunk_size=ood["knn_chunk_size"],
+            sure_enabled=ood["sure_enabled"],
+            sure_semantic_percentile=ood["sure_semantic_percentile"],
+            sure_confidence_percentile=ood["sure_confidence_percentile"],
+            conformal_enabled=ood["conformal_enabled"],
+            conformal_alpha=ood["conformal_alpha"],
+            conformal_method=ood["conformal_method"],
+            conformal_raps_lambda=ood["conformal_raps_lambda"],
+            conformal_raps_k_reg=ood["conformal_raps_k_reg"],
+            oe_enabled=ood["oe_enabled"],
+            oe_loss_weight=ood["oe_loss_weight"],
+            oe_target=ood["oe_target"],
+            oe_root=ood["oe_root"],
+            classifier_rebalance_enabled=rebalance["enabled"],
+            classifier_rebalance_epochs=rebalance["epochs"],
+            classifier_rebalance_learning_rate=rebalance["learning_rate"],
+            classifier_rebalance_weight_decay=rebalance["weight_decay"],
+            classifier_rebalance_sampler=rebalance["sampler"],
+            classifier_rebalance_objective=rebalance["objective"],
+            classifier_rebalance_logit_adjustment_tau=rebalance["logit_adjustment_tau"],
+            seed=normalized["seed"],
+            deterministic=normalized["deterministic"],
+            grad_accumulation_steps=optimization["grad_accumulation_steps"],
+            max_grad_norm=optimization["max_grad_norm"],
+            mixed_precision=optimization["mixed_precision"],
+            loss_name=optimization["loss_name"],
+            logitnorm_tau=optimization["logitnorm_tau"],
+            label_smoothing=optimization["label_smoothing"],
+            scheduler_name=scheduler["name"],
+            scheduler_warmup_ratio=scheduler["warmup_ratio"],
+            scheduler_min_lr=scheduler["min_lr"],
+            scheduler_step_on=scheduler["step_on"],
+            early_stopping_enabled=early_stopping["enabled"],
+            early_stopping_metric=early_stopping["metric"],
+            early_stopping_mode=early_stopping["mode"],
+            early_stopping_patience=early_stopping["patience"],
+            early_stopping_min_delta=early_stopping["min_delta"],
+            evaluation_best_metric=evaluation["best_metric"],
+            evaluation_emit_ood_gate=evaluation["emit_ood_gate"],
+            evaluation_require_ood_for_gate=evaluation["require_ood_for_gate"],
+            evaluation_ood_benchmark_min_classes=evaluation["ood_benchmark_min_classes"],
+            evaluation_min_in_distribution_samples=evaluation["min_in_distribution_samples"],
+            evaluation_min_ood_samples=evaluation["min_ood_samples"],
+            evaluation_min_ood_samples_per_type=evaluation["min_ood_samples_per_type"],
+            evaluation_gate_auxiliary_ood_diagnostics=evaluation["gate_auxiliary_ood_diagnostics"],
             extra=_collect_extra_training_fields(normalized),
         )
         config.validate()

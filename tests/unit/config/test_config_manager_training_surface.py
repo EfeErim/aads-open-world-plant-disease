@@ -1,3 +1,5 @@
+import dataclasses
+
 import pytest
 
 from aads.core.config_manager import CURRENT_CONFIG_SCHEMA_VERSION, ConfigurationManager
@@ -82,6 +84,12 @@ def test_early_stopping_mode_follows_the_metric_unless_given(block, expected_met
     config = ContinualSDLoRAConfig.from_training_config(block)
     assert (config.early_stopping_metric, config.early_stopping_mode) == (expected_metric, expected_mode)
     assert config.evaluation_best_metric == expected_metric
+
+
+def test_dataclass_defaults_match_the_normalized_surface():
+    from_surface = dataclasses.replace(ContinualSDLoRAConfig.from_training_config({}), extra={})
+
+    assert from_surface == ContinualSDLoRAConfig()
 
 
 def test_extract_continual_training_config_rejects_flat_noncanonical_shape():
