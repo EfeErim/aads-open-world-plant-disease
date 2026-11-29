@@ -4,17 +4,31 @@
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from aads.adapter.independent_crop_adapter import IndependentCropAdapter
 from aads.core.config_manager import get_config
 from aads.data.transforms import build_image_transform, preprocess_image
-from aads.shared.json_utils import read_json_dict
+from aads.shared.fields import (
+    bool_field,
+    dict_field,
+    float_field,
+    int_field,
+    optional_field,
+    optional_str_field,
+    str_field,
+    str_list_field,
+    text_field,
+)
+from aads.shared.json_utils import nested_dict, read_json_dict
+
+_T = TypeVar("_T")
 
 IMAGE_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 DEFAULT_ROBUST_VIEWS = ("full_resize", "resize_pad", "center_crop")
@@ -59,32 +73,38 @@ ADAPTER_LAYOUT_RESERVED_NAMES = {
 RUN_ARTIFACT_MARKERS = {"outputs", "telemetry", "checkpoint_state", "artifacts"}
 
 
+@dataclass(frozen=True)
+class InferenceSettings:
+    adapter_root: Path
+    target_size: int
+    confidence_spread_warning_threshold: float
+
+
 @lru_cache(maxsize=128)
-def _load_inference_settings(config_env: str | None) -> tuple[Path, int, float]:
-    """Load inference settings from config. Cache expires after each call in long-running processes."""
-    inference_cfg = dict(dict(get_config(environment=config_env)).get("inference", {}))
-    return (
-        Path(str(inference_cfg.get("adapter_root", "models/adapters"))),
-        int(inference_cfg.get("target_size", 224)),
-        float(
-            inference_cfg.get(
-                "confidence_spread_warning_threshold",
-                DEFAULT_CONFIDENCE_SPREAD_WARNING_THRESHOLD,
-            )
+def _load_inference_settings(config_env: str | None) -> InferenceSettings:
+    """Read the ``inference`` config section once per environment."""
+    inference_cfg = nested_dict(get_config(environment=config_env), "inference")
+    return InferenceSettings(
+        adapter_root=Path(str_field(inference_cfg, "adapter_root", "models/adapters")),
+        target_size=int_field(inference_cfg, "target_size", 224),
+        confidence_spread_warning_threshold=float_field(
+            inference_cfg,
+            "confidence_spread_warning_threshold",
+            DEFAULT_CONFIDENCE_SPREAD_WARNING_THRESHOLD,
         ),
     )
 
 
 def _default_adapter_root(config_env: str | None) -> Path:
-    return _load_inference_settings(config_env)[0]
+    return _load_inference_settings(config_env).adapter_root
 
 
 def _target_size(config_env: str | None) -> int:
-    return _load_inference_settings(config_env)[1]
+    return _load_inference_settings(config_env).target_size
 
 
 def _confidence_spread_warning_threshold(config_env: str | None) -> float:
-    return _load_inference_settings(config_env)[2]
+    return _load_inference_settings(config_env).confidence_spread_warning_threshold
 
 
 def _normalize_crop_name(crop_name: str) -> str:
@@ -109,33 +129,21 @@ def _extract_crop_name_from_payload(payload: dict[str, Any]) -> str | None:
     if not isinstance(payload, dict):
         return None
 
-    context = payload.get("context", {})
-    if not isinstance(context, dict):
-        context = {}
-
-    for candidate in (
-        payload.get("crop"),
-        payload.get("crop_name"),
-        context.get("crop"),
-        context.get("crop_name"),
-    ):
-        if not candidate:
-            continue
-        try:
-            return _normalize_crop_name(str(candidate))
-        except ValueError:
-            continue
+    for source in (payload, nested_dict(payload, "context")):
+        for candidate in (text_field(source, "crop"), text_field(source, "crop_name")):
+            if not candidate:
+                continue
+            try:
+                return _normalize_crop_name(candidate)
+            except ValueError:
+                continue
     return None
 
 
 def _infer_crop_name_from_meta(adapter_dir: Path, *, strict_metadata: bool = False) -> str | None:
     meta = _read_json_if_exists(adapter_dir / "adapter_meta.json", strict=strict_metadata)
-    class_to_idx = meta.get("class_to_idx", {})
-    if not isinstance(class_to_idx, dict):
-        return None
-
     candidate_counts: dict[str, int] = {}
-    for raw_name in class_to_idx.keys():
+    for raw_name in nested_dict(meta, "class_to_idx"):
         class_name = str(raw_name).strip().lower()
         if not class_name or class_name == "healthy":
             continue
@@ -442,18 +450,17 @@ def _resolve_adapter_dir(
     if resolved is not None:
         return resolved
 
-    discovered = discover_adapter_candidates([base_root], crop_name=crop_key)
+    discovered = _discover_adapter_candidates([base_root], crop_name=crop_key)
     if discovered:
         normalized_part = str(part_name or "").strip().lower()
         if normalized_part:
             for candidate in discovered:
-                if str(candidate.get("part_name") or "").strip().lower() == normalized_part:
-                    return Path(str(candidate["adapter_dir"]))
+                if candidate.normalized_part_name == normalized_part:
+                    return candidate.adapter_dir
         for candidate in discovered:
-            candidate_part = str(candidate.get("part_name") or "").strip().lower()
-            if not candidate_part or candidate_part == "unspecified":
-                return Path(str(candidate["adapter_dir"]))
-        return Path(str(discovered[0]["adapter_dir"]))
+            if candidate.normalized_part_name in {"", "unspecified"}:
+                return candidate.adapter_dir
+        return discovered[0].adapter_dir
 
     raise FileNotFoundError(
         f"Adapter not found for crop '{crop_key}' under adapter_root={base_root}. "
@@ -516,30 +523,44 @@ def _load_adapter_context(
     )
 
 
-def _read_adapter_meta(adapter_dir: Path) -> dict[str, Any]:
-    return read_json_dict(adapter_dir / "adapter_meta.json")
+@dataclass(frozen=True)
+class AdapterMetaSummary:
+    """The ``adapter_meta.json`` fields that discovery and adapter summaries report."""
 
+    crop_name: str
+    part_name: str
+    engine: str
+    schema_version: str
+    backbone_model_name: str
+    class_to_idx: dict[str, int]
+    fusion: dict[str, Any]
+    target_modules_resolved: list[str]
+    ood_calibration_version: int
+    adapter_runtime: dict[str, Any]
 
-def _summary_from_meta(meta: dict[str, Any]) -> dict[str, Any]:
-    class_to_idx = meta.get("class_to_idx", {})
-    ordered_classes = [
-        name
-        for name, _ in sorted(
-            ((str(name), int(index)) for name, index in dict(class_to_idx).items()),
-            key=lambda item: item[1],
+    @classmethod
+    def from_meta(cls, meta: Mapping[str, Any]) -> AdapterMetaSummary:
+        return cls(
+            crop_name=text_field(meta, "crop_name"),
+            part_name=text_field(meta, "part_name"),
+            engine=str_field(meta, "engine", "continual_sd_lora"),
+            schema_version=str_field(meta, "schema_version", "v6"),
+            backbone_model_name=str_field(dict_field(meta, "backbone"), "model_name", ""),
+            class_to_idx={str(name): int(index) for name, index in dict_field(meta, "class_to_idx").items()},
+            fusion=dict_field(meta, "fusion"),
+            target_modules_resolved=str_list_field(meta, "target_modules_resolved"),
+            ood_calibration_version=int_field(dict_field(meta, "ood_calibration"), "version"),
+            adapter_runtime=dict_field(meta, "adapter_runtime"),
         )
-    ]
-    return {
-        "crop_name": str(meta.get("crop_name", "") or ""),
-        "part_name": str(meta.get("part_name", "") or ""),
-        "backbone_model_name": str(dict(meta.get("backbone", {})).get("model_name", "")),
-        "class_names": ordered_classes,
-        "class_count": len(ordered_classes),
-        "fusion": dict(meta.get("fusion", {})),
-        "target_modules_resolved": [str(item) for item in list(meta.get("target_modules_resolved", []))],
-        "ood_calibration_version": int(cast(int, dict(meta.get("ood_calibration", {})).get("version", 0))),
-        "adapter_runtime": dict(meta.get("adapter_runtime", {})),
-    }
+
+    @property
+    def class_names(self) -> list[str]:
+        """Class names in class-index order."""
+        return [name for name, _ in sorted(self.class_to_idx.items(), key=lambda item: item[1])]
+
+
+def _read_adapter_meta(adapter_dir: Path) -> AdapterMetaSummary:
+    return AdapterMetaSummary.from_meta(read_json_dict(adapter_dir / "adapter_meta.json"))
 
 
 def _candidate_label(
@@ -587,6 +608,50 @@ def _normalize_search_roots(search_roots: Sequence[str | Path]) -> list[Path]:
     return [root for root, _root_key in kept]
 
 
+@dataclass(frozen=True)
+class AdapterCandidate:
+    """One adapter bundle found on disk, with the crop, part and run it belongs to."""
+
+    adapter_dir: Path
+    crop_name: str | None
+    part_name: str | None
+    meta: AdapterMetaSummary
+    run_id: str
+    metadata_error: str
+
+    @property
+    def normalized_part_name(self) -> str:
+        return (self.part_name or "").strip().lower()
+
+    @property
+    def sort_key(self) -> tuple[str, str, int, str]:
+        return (self.crop_name or "", self.run_id, _adapter_source_rank(self.adapter_dir), str(self.adapter_dir))
+
+    def to_dict(self) -> dict[str, Any]:
+        class_names = self.meta.class_names
+        return {
+            "adapter_dir": str(self.adapter_dir),
+            "crop_name": self.crop_name,
+            "part_name": self.part_name,
+            "backbone_model_name": self.meta.backbone_model_name,
+            "class_count": len(class_names),
+            "class_names": class_names,
+            "fusion": dict(self.meta.fusion),
+            "target_modules_resolved": list(self.meta.target_modules_resolved),
+            "ood_calibration_version": self.meta.ood_calibration_version,
+            "run_id": self.run_id,
+            "metadata_error": self.metadata_error,
+            "display_name": _candidate_label(
+                adapter_dir=self.adapter_dir,
+                crop_name=self.crop_name,
+                backbone_model_name=self.meta.backbone_model_name,
+                class_count=len(class_names),
+                run_id=self.run_id,
+                metadata_error=self.metadata_error,
+            ),
+        }
+
+
 def discover_adapter_candidates(
     search_roots: Sequence[str | Path] | None = None,
     *,
@@ -594,9 +659,25 @@ def discover_adapter_candidates(
     collapse_run_mirrors: bool = True,
 ) -> list[dict[str, Any]]:
     """Search one or more roots for adapter bundles and return selection-ready metadata."""
+    return [
+        candidate.to_dict()
+        for candidate in _discover_adapter_candidates(
+            search_roots,
+            crop_name=crop_name,
+            collapse_run_mirrors=collapse_run_mirrors,
+        )
+    ]
+
+
+def _discover_adapter_candidates(
+    search_roots: Sequence[str | Path] | None = None,
+    *,
+    crop_name: str | None = None,
+    collapse_run_mirrors: bool = True,
+) -> list[AdapterCandidate]:
     requested_crop = _normalize_crop_name(crop_name) if crop_name else None
     roots = _normalize_search_roots(search_roots or DEFAULT_DISCOVERY_ROOTS)
-    candidates_by_identity: dict[str, dict[str, Any]] = {}
+    candidates_by_identity: dict[str, AdapterCandidate] = {}
     seen: set[str] = set()
 
     for root in roots:
@@ -621,12 +702,11 @@ def discover_adapter_candidates(
                 continue
 
             meta = _read_adapter_meta(adapter_dir)
-            meta_summary = _summary_from_meta(meta)
             layout_crop, layout_part = _infer_adapter_layout_crop_part(adapter_dir)
-            candidate_crop = layout_crop or inferred_crop or meta_summary.get("crop_name") or requested_crop
+            candidate_crop = layout_crop or inferred_crop or meta.crop_name or requested_crop
             candidate_part = (
                 layout_part
-                or str(meta_summary.get("part_name") or "").strip().lower()
+                or meta.part_name.strip().lower()
                 or _infer_part_name_from_adapter_dir(adapter_dir)
                 or None
             )
@@ -640,81 +720,135 @@ def discover_adapter_candidates(
                 )
             else:
                 identity_key = f"path:{adapter_dir.resolve()}"
-            candidate = {
-                "adapter_dir": str(adapter_dir),
-                "crop_name": candidate_crop,
-                "part_name": candidate_part,
-                "backbone_model_name": meta_summary["backbone_model_name"],
-                "class_count": meta_summary["class_count"],
-                "class_names": list(meta_summary["class_names"]),
-                "fusion": dict(meta_summary["fusion"]),
-                "target_modules_resolved": list(meta_summary["target_modules_resolved"]),
-                "ood_calibration_version": int(meta_summary["ood_calibration_version"]),
-                "run_id": run_id,
-                "metadata_error": metadata_error,
-            }
+            candidate = AdapterCandidate(
+                adapter_dir=adapter_dir,
+                crop_name=candidate_crop,
+                part_name=candidate_part,
+                meta=meta,
+                run_id=run_id,
+                metadata_error=metadata_error,
+            )
             existing = candidates_by_identity.get(identity_key)
             if existing is not None:
                 if not collapse_run_mirrors:
                     continue
-                existing_rank = _adapter_source_rank(Path(str(existing.get("adapter_dir", ""))))
-                candidate_rank = _adapter_source_rank(adapter_dir)
-                if (candidate_rank, len(str(adapter_dir))) >= (
-                    existing_rank,
-                    len(str(existing.get("adapter_dir", ""))),
-                ):
+                existing_rank = (_adapter_source_rank(existing.adapter_dir), len(str(existing.adapter_dir)))
+                if (_adapter_source_rank(adapter_dir), len(str(adapter_dir))) >= existing_rank:
                     continue
             candidates_by_identity[identity_key] = candidate
 
-    candidates = sorted(
-        candidates_by_identity.values(),
-        key=lambda item: (
-            str(item.get("crop_name") or ""),
-            str(item.get("run_id") or ""),
-            _adapter_source_rank(Path(str(item.get("adapter_dir", "")))),
-            str(item.get("adapter_dir", "")),
-        ),
-    )
-    for candidate in candidates:
-        adapter_dir = Path(str(candidate["adapter_dir"]))
-        candidate["display_name"] = _candidate_label(
-            adapter_dir=adapter_dir,
-            crop_name=candidate.get("crop_name"),
-            backbone_model_name=str(candidate.get("backbone_model_name", "")),
-            class_count=int(candidate.get("class_count", 0)),
-            run_id=str(candidate.get("run_id", "")),
-            metadata_error=str(candidate.get("metadata_error", "")),
+    return sorted(candidates_by_identity.values(), key=lambda item: item.sort_key)
+
+
+@dataclass(frozen=True)
+class PredictionRow:
+    """One image, or one view of it, as scored by the adapter, or the error that stopped it.
+
+    ``image_path`` is set only on error rows, which record it where the image name is known.
+    """
+
+    image_name: str
+    adapter_dir: str
+    status: str
+    predicted_class: str | None
+    predicted_index: int | None
+    confidence: float
+    is_ood: bool | None
+    score_method: str | None
+    primary_score: float | None
+    decision_threshold: float | None
+    calibration_version: int | None
+    ood_analysis: dict[str, Any] | None
+    raw_payload: dict[str, Any] | None
+    view_name: str | None = None
+    image_path: str | None = None
+    error: str | None = None
+
+    @classmethod
+    def from_prediction(
+        cls,
+        image_name: str,
+        payload: dict[str, Any],
+        *,
+        resolved_adapter_dir: Path,
+        view_name: str | None = None,
+    ) -> PredictionRow:
+        disease = dict_field(payload, "disease")
+        ood = dict_field(payload, "ood_analysis")
+        return cls(
+            image_name=image_name,
+            adapter_dir=str(resolved_adapter_dir),
+            status=str_field(payload, "status", ""),
+            predicted_class=optional_str_field(disease, "name"),
+            predicted_index=optional_field(disease, "class_index", int),
+            confidence=float_field(disease, "confidence"),
+            is_ood=bool_field(ood, "is_ood", False),
+            score_method=str_field(ood, "score_method", "ensemble"),
+            primary_score=float_field(ood, "primary_score"),
+            decision_threshold=float_field(ood, "decision_threshold"),
+            calibration_version=int_field(ood, "calibration_version"),
+            ood_analysis=ood,
+            raw_payload=payload,
+            view_name=view_name,
         )
-    return candidates
 
+    @classmethod
+    def failed(
+        cls,
+        image_path: Path,
+        *,
+        resolved_adapter_dir: Path,
+        error: Exception,
+        view_name: str | None = None,
+    ) -> PredictionRow:
+        return cls(
+            image_name=image_path.name,
+            image_path=str(image_path),
+            adapter_dir=str(resolved_adapter_dir),
+            status="error",
+            predicted_class=None,
+            predicted_index=None,
+            confidence=0.0,
+            is_ood=None,
+            score_method=None,
+            primary_score=None,
+            decision_threshold=None,
+            calibration_version=None,
+            ood_analysis=None,
+            raw_payload=None,
+            error=str(error),
+            view_name=view_name,
+        )
 
-def _flatten_prediction(
-    image_name: str,
-    payload: dict[str, Any],
-    *,
-    resolved_adapter_dir: Path,
-    view_name: str | None = None,
-) -> dict[str, Any]:
-    disease = dict(payload.get("disease", {}))
-    ood = dict(payload.get("ood_analysis", {}))
-    row = {
-        "image_name": str(image_name),
-        "adapter_dir": str(resolved_adapter_dir),
-        "status": str(payload.get("status", "")),
-        "predicted_class": disease.get("name"),
-        "predicted_index": disease.get("class_index"),
-        "confidence": float(disease.get("confidence", 0.0)),
-        "is_ood": bool(ood.get("is_ood", False)),
-        "score_method": str(ood.get("score_method", "ensemble")),
-        "primary_score": float(ood.get("primary_score", 0.0)),
-        "decision_threshold": float(ood.get("decision_threshold", 0.0)),
-        "calibration_version": int(ood.get("calibration_version", 0)),
-        "ood_analysis": ood,
-        "raw_payload": payload,
-    }
-    if view_name is not None:
-        row["view_name"] = str(view_name)
-    return row
+    @property
+    def failed_prediction(self) -> bool:
+        return self.status.strip().lower() == "error"
+
+    def to_dict(self) -> dict[str, Any]:
+        row: dict[str, Any] = {"image_name": self.image_name}
+        if self.image_path is not None:
+            row["image_path"] = self.image_path
+        row.update(
+            {
+                "adapter_dir": self.adapter_dir,
+                "status": self.status,
+                "predicted_class": self.predicted_class,
+                "predicted_index": self.predicted_index,
+                "confidence": self.confidence,
+                "is_ood": self.is_ood,
+                "score_method": self.score_method,
+                "primary_score": self.primary_score,
+                "decision_threshold": self.decision_threshold,
+                "calibration_version": self.calibration_version,
+                "ood_analysis": self.ood_analysis,
+                "raw_payload": self.raw_payload,
+            }
+        )
+        if self.error is not None:
+            row["error"] = self.error
+        if self.view_name is not None:
+            row["view_name"] = self.view_name
+        return row
 
 
 def _normalize_pil_image(image: Image.Image, *, target_size: int) -> Any:
@@ -800,10 +934,13 @@ def _view_error_row(
     resolved_adapter_dir: Path,
     view_name: str,
     error: Exception,
-) -> dict[str, Any]:
-    row = _error_row(Path(image_name), resolved_adapter_dir=resolved_adapter_dir, error=error)
-    row["view_name"] = str(view_name)
-    return row
+) -> PredictionRow:
+    return PredictionRow.failed(
+        Path(image_name),
+        resolved_adapter_dir=resolved_adapter_dir,
+        error=error,
+        view_name=view_name,
+    )
 
 
 def _predict_image_view(
@@ -814,10 +951,10 @@ def _predict_image_view(
     target_size: int,
     resolved_adapter_dir: Path,
     view_name: str,
-) -> dict[str, Any]:
+) -> PredictionRow:
     image_tensor = _prepare_view_tensor(image, target_size=target_size, view_name=view_name)
     payload = adapter.predict_with_ood(image_tensor)
-    return _flatten_prediction(
+    return PredictionRow.from_prediction(
         image_name,
         payload,
         resolved_adapter_dir=resolved_adapter_dir,
@@ -831,18 +968,13 @@ def _predict_payload_confidence_for_class(
     *,
     target_class_index: int,
 ) -> float:
-    payload = adapter.predict_with_ood(image_tensor)
-    disease = dict(payload.get("disease", {}))
+    disease = nested_dict(adapter.predict_with_ood(image_tensor), "disease")
     try:
-        predicted_index = int(cast(int, disease.get("class_index")))
+        predicted_index = optional_field(disease, "class_index", int)
+        confidence = float_field(disease, "confidence")
     except (TypeError, ValueError):
         return 0.0
-    if predicted_index != int(target_class_index):
-        return 0.0
-    try:
-        return float(disease.get("confidence", 0.0))
-    except (TypeError, ValueError):
-        return 0.0
+    return confidence if predicted_index == target_class_index else 0.0
 
 
 def _occlusion_sensitivity_grid(
@@ -898,25 +1030,19 @@ def _occlusion_sensitivity_grid(
     return [[round(float(value), 6) for value in row] for row in heatmap.tolist()]
 
 
-def _add_occlusion_visualization(
-    result: dict[str, Any],
+def _occlusion_visualization(
+    row: PredictionRow,
     image: Image.Image,
     *,
     adapter: IndependentCropAdapter,
     target_size: int,
     view_name: str,
     grid_size: int,
-) -> None:
-    if str(result.get("status", "")).strip().lower() == "error":
-        return
-    predicted_index = result.get("predicted_index")
-    if predicted_index is None:
-        return
-    try:
-        target_class_index = int(predicted_index)
-        baseline_confidence = float(result.get("confidence", 0.0))
-    except (TypeError, ValueError):
-        return
+) -> dict[str, Any] | None:
+    if row.failed_prediction or row.predicted_index is None:
+        return None
+    target_class_index = row.predicted_index
+    baseline_confidence = row.confidence
 
     view_image = _prepare_view_image(image, target_size=int(target_size), view_name=view_name)
     view_tensor = _normalize_pil_image(view_image, target_size=int(target_size))
@@ -927,7 +1053,7 @@ def _add_occlusion_visualization(
         baseline_confidence=baseline_confidence,
         grid_size=int(grid_size),
     )
-    result["visualization"] = {
+    return {
         "status": "success",
         "method": "occlusion_sensitivity",
         "explanation": (
@@ -936,7 +1062,7 @@ def _add_occlusion_visualization(
         ),
         "view_name": str(view_name),
         "target_class_index": target_class_index,
-        "target_class_name": result.get("predicted_class"),
+        "target_class_name": row.predicted_class,
         "baseline_confidence": baseline_confidence,
         "grid_size": int(max(2, min(16, grid_size))),
         "heatmap": grid,
@@ -1099,22 +1225,22 @@ def _resolve_attention_config(model: Any, trainer: Any) -> Any:
     return None
 
 
-def _add_attention_visualization(
-    result: dict[str, Any],
+def _attention_visualization(
+    row: PredictionRow,
     image: Image.Image,
     *,
     adapter: IndependentCropAdapter,
     target_size: int,
     view_name: str,
-) -> None:
-    if str(result.get("status", "")).strip().lower() == "error":
-        return
+) -> dict[str, Any] | None:
+    if row.failed_prediction:
+        return None
 
     try:
         view_image = _prepare_view_image(image, target_size=int(target_size), view_name=view_name)
         view_tensor = _normalize_pil_image(view_image, target_size=int(target_size))
         attention_payload = _extract_attention_heatmap(view_tensor, adapter=adapter)
-        result["visualization"] = {
+        return {
             "status": "success",
             "method": "attention_map",
             "explanation": (
@@ -1122,16 +1248,17 @@ def _add_attention_visualization(
                 "not a causal explanation of the prediction."
             ),
             "view_name": str(view_name),
-            "target_class_index": result.get("predicted_index"),
-            "target_class_name": result.get("predicted_class"),
+            "target_class_index": row.predicted_index,
+            "target_class_name": row.predicted_class,
             **attention_payload,
         }
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
-        result["visualization"] = _normalization_error_visualization("attention_map", exc)
+        return _normalization_error_visualization("attention_map", exc)
 
 
 def _add_prediction_visualization(
     result: dict[str, Any],
+    row: PredictionRow,
     image: Image.Image,
     *,
     adapter: IndependentCropAdapter,
@@ -1140,25 +1267,26 @@ def _add_prediction_visualization(
     grid_size: int,
     explanation_method: str,
 ) -> None:
-    method = _normalize_explanation_method(explanation_method)
-    if method == "attention_map":
-        _add_attention_visualization(
-            result,
+    """Attach the explanation heatmap for ``row``'s prediction to its ``result`` payload."""
+    if _normalize_explanation_method(explanation_method) == "attention_map":
+        visualization = _attention_visualization(
+            row,
             image,
             adapter=adapter,
             target_size=target_size,
             view_name=view_name,
         )
-        return
-
-    _add_occlusion_visualization(
-        result,
-        image,
-        adapter=adapter,
-        target_size=target_size,
-        view_name=view_name,
-        grid_size=grid_size,
-    )
+    else:
+        visualization = _occlusion_visualization(
+            row,
+            image,
+            adapter=adapter,
+            target_size=target_size,
+            view_name=view_name,
+            grid_size=grid_size,
+        )
+    if visualization is not None:
+        result["visualization"] = visualization
 
 
 def _normalize_requested_views(robust_views: Sequence[str] | None) -> list[str]:
@@ -1186,29 +1314,17 @@ def _normalize_requested_views(robust_views: Sequence[str] | None) -> list[str]:
 
 
 def _view_consistency_summary(
-    views: Sequence[dict[str, Any]],
+    views: Sequence[PredictionRow],
     *,
     primary_view: str,
     confidence_spread_warning_threshold: float = DEFAULT_CONFIDENCE_SPREAD_WARNING_THRESHOLD,
 ) -> dict[str, Any]:
-    successful = [row for row in views if row.get("status") != "error"]
-    successful_names = [str(row.get("view_name", "")) for row in successful if row.get("view_name")]
-    failed_names = [str(row.get("view_name", "")) for row in views if row.get("status") == "error" and row.get("view_name")]
-    predicted_classes = {
-        str(row.get("view_name", "")): row.get("predicted_class")
-        for row in successful
-        if row.get("view_name")
-    }
-    ood_votes = {
-        str(row.get("view_name", "")): row.get("is_ood")
-        for row in successful
-        if row.get("view_name")
-    }
-    confidences = [
-        float(row.get("confidence", 0.0))
-        for row in successful
-        if row.get("confidence") is not None
-    ]
+    successful = [(row.view_name, row) for row in views if row.status != "error" and row.view_name]
+    successful_names = [name for name, _row in successful]
+    failed_names = [row.view_name for row in views if row.status == "error" and row.view_name]
+    predicted_classes = {name: row.predicted_class for name, row in successful}
+    ood_votes = {name: row.is_ood for name, row in successful}
+    confidences = [row.confidence for row in views if row.status != "error"]
     warning_codes: list[str] = []
     distinct_classes = {value for value in predicted_classes.values() if value is not None}
     if len(distinct_classes) > 1:
@@ -1242,31 +1358,58 @@ def _view_consistency_summary(
     }
 
 
+@dataclass(frozen=True)
+class OodExtras:
+    """Optional OOD-analysis fields that the uncertainty diagnostics report when the detector set them."""
+
+    candidate_scores: dict[str, Any] | None
+    candidate_thresholds: dict[str, Any] | None
+    sure_confidence_reject: bool | None
+    sure_semantic_ood: bool | None
+    conformal_set: list[Any] | None
+    conformal_set_size: int | None
+
+    @classmethod
+    def from_analysis(cls, ood_analysis: Mapping[str, Any]) -> OodExtras:
+        conformal_set = optional_field(ood_analysis, "conformal_set", list)
+        conformal_set_size = optional_field(ood_analysis, "conformal_set_size", int)
+        if conformal_set_size is None and conformal_set is not None:
+            conformal_set_size = len(conformal_set)
+        return cls(
+            candidate_scores=_present(ood_analysis, "candidate_scores", dict),
+            candidate_thresholds=_present(ood_analysis, "candidate_thresholds", dict),
+            sure_confidence_reject=_present(ood_analysis, "sure_confidence_reject", bool),
+            sure_semantic_ood=_present(ood_analysis, "sure_semantic_ood", bool),
+            conformal_set=conformal_set,
+            conformal_set_size=conformal_set_size,
+        )
+
+
+def _present(data: Mapping[str, Any], key: str, convert: Callable[[Any], _T]) -> _T | None:
+    """``convert`` applied to the stored value, or None when the key is absent; a stored null is converted."""
+    return convert(data[key]) if key in data else None
+
+
 def _uncertainty_diagnostics(
-    row: dict[str, Any],
+    row: PredictionRow,
     *,
-    view_consistency: dict[str, Any],
+    view_is_stable: bool,
 ) -> dict[str, Any]:
-    raw_ood_analysis = row.get("ood_analysis")
-    ood_analysis = dict(raw_ood_analysis) if isinstance(raw_ood_analysis, dict) else {}
+    raw_ood_analysis = row.ood_analysis or {}
+    extras = OodExtras.from_analysis(raw_ood_analysis)
     warning_codes: list[str] = []
-    status = str(row.get("status", "")).strip().lower()
+    status = row.status.strip().lower()
     if status == "error":
         warning_codes.append("prediction_error")
     else:
         warning_codes.append("confidence_not_calibrated")
-        if bool(row.get("is_ood")):
+        if row.is_ood:
             warning_codes.append("ood_flagged")
-    sure_confidence_reject = ood_analysis.get("sure_confidence_reject")
-    if sure_confidence_reject is True:
+    if "sure_confidence_reject" in raw_ood_analysis and raw_ood_analysis["sure_confidence_reject"] is True:
         warning_codes.append("sure_confidence_reject")
-    conformal_set = ood_analysis.get("conformal_set")
-    conformal_set_size = ood_analysis.get("conformal_set_size")
-    if conformal_set_size is None and isinstance(conformal_set, list):
-        conformal_set_size = len(conformal_set)
-    if isinstance(conformal_set_size, int) and conformal_set_size > 1:
+    if extras.conformal_set_size is not None and extras.conformal_set_size > 1:
         warning_codes.append("conformal_set_wide")
-    if not bool(view_consistency.get("stable")):
+    if not view_is_stable:
         warning_codes.append("view_instability")
 
     diagnostics: dict[str, Any] = {
@@ -1275,20 +1418,20 @@ def _uncertainty_diagnostics(
         "status": status,
         "warning_codes": warning_codes,
     }
-    if row.get("error"):
-        diagnostics["error"] = str(row.get("error"))
-    if "candidate_scores" in ood_analysis:
-        diagnostics["candidate_scores"] = dict(ood_analysis.get("candidate_scores", {}))
-    if "candidate_thresholds" in ood_analysis:
-        diagnostics["candidate_thresholds"] = dict(ood_analysis.get("candidate_thresholds", {}))
-    if "sure_confidence_reject" in ood_analysis:
-        diagnostics["sure_confidence_reject"] = bool(ood_analysis.get("sure_confidence_reject"))
-    if "sure_semantic_ood" in ood_analysis:
-        diagnostics["sure_semantic_ood"] = bool(ood_analysis.get("sure_semantic_ood"))
-    if conformal_set is not None:
-        diagnostics["conformal_set"] = list(conformal_set)
-    if conformal_set_size is not None:
-        diagnostics["conformal_set_size"] = int(conformal_set_size)
+    if row.error:
+        diagnostics["error"] = row.error
+    if extras.candidate_scores is not None:
+        diagnostics["candidate_scores"] = extras.candidate_scores
+    if extras.candidate_thresholds is not None:
+        diagnostics["candidate_thresholds"] = extras.candidate_thresholds
+    if extras.sure_confidence_reject is not None:
+        diagnostics["sure_confidence_reject"] = extras.sure_confidence_reject
+    if extras.sure_semantic_ood is not None:
+        diagnostics["sure_semantic_ood"] = extras.sure_semantic_ood
+    if extras.conformal_set is not None:
+        diagnostics["conformal_set"] = extras.conformal_set
+    if extras.conformal_set_size is not None:
+        diagnostics["conformal_set_size"] = extras.conformal_set_size
     return diagnostics
 
 
@@ -1305,7 +1448,7 @@ def _predict_single_image_robust(
     explanation_method: str = DEFAULT_EXPLANATION_METHOD,
 ) -> dict[str, Any]:
     image_name = image_path.name
-    rows: list[dict[str, Any]] = []
+    rows: list[PredictionRow] = []
     with Image.open(image_path) as opened_image:
         base_image = opened_image.convert("RGB")
         for view_name in robust_views:
@@ -1332,7 +1475,7 @@ def _predict_single_image_robust(
 
     primary_view = str(robust_views[0])
     primary_row = next(
-        (row for row in rows if row.get("view_name") == primary_view),
+        (row for row in rows if row.view_name == primary_view),
         _view_error_row(
             image_name,
             resolved_adapter_dir=resolved_adapter_dir,
@@ -1340,21 +1483,23 @@ def _predict_single_image_robust(
             error=RuntimeError(f"Primary view '{primary_view}' did not produce a result."),
         ),
     )
-    result = dict(primary_row)
-    result["image_path"] = str(image_path)
-    result["views"] = rows
-    result["view_consistency"] = _view_consistency_summary(
+    view_consistency = _view_consistency_summary(
         rows,
         primary_view=primary_view,
         confidence_spread_warning_threshold=_confidence_spread_warning_threshold(config_env),
     )
+    result = primary_row.to_dict()
+    result["image_path"] = str(image_path)
+    result["views"] = [row.to_dict() for row in rows]
+    result["view_consistency"] = view_consistency
     result["uncertainty_diagnostics"] = _uncertainty_diagnostics(
-        result,
-        view_consistency=result["view_consistency"],
+        primary_row,
+        view_is_stable=bool(view_consistency["stable"]),
     )
     if explain_prediction:
         _add_prediction_visualization(
             result,
+            primary_row,
             base_image,
             adapter=adapter,
             target_size=target_size,
@@ -1377,7 +1522,7 @@ def _predict_image_row(
 ) -> dict[str, Any]:
     with Image.open(image_path) as image:
         base_image = image.convert("RGB")
-        row = _predict_image_view(
+        prediction = _predict_image_view(
             image_path.name,
             base_image,
             adapter=adapter,
@@ -1385,9 +1530,11 @@ def _predict_image_row(
             resolved_adapter_dir=resolved_adapter_dir,
             view_name="full_resize",
         )
+        row = prediction.to_dict()
         if explain_prediction:
             _add_prediction_visualization(
                 row,
+                prediction,
                 base_image,
                 adapter=adapter,
                 target_size=target_size,
@@ -1432,14 +1579,14 @@ def build_prediction_visualization_images(
     result: dict[str, Any],
 ) -> dict[str, Image.Image]:
     """Build notebook-display images from a prediction result visualization payload."""
-    visualization = dict(result.get("visualization", {}))
-    if visualization.get("method") not in {"occlusion_sensitivity", "attention_map"}:
+    visualization = nested_dict(result, "visualization")
+    if text_field(visualization, "method") not in SUPPORTED_EXPLANATION_METHODS:
         return {}
-    heatmap = visualization.get("heatmap")
-    if not isinstance(heatmap, list) or not heatmap:
+    heatmap = optional_field(visualization, "heatmap", list)
+    if not heatmap:
         return {}
-    view_name = str(visualization.get("view_name") or "full_resize")
-    grid_size = int(visualization.get("grid_size") or len(heatmap))
+    view_name = text_field(visualization, "view_name", "full_resize")
+    grid_size = optional_field(visualization, "grid_size", int) or len(heatmap)
     with Image.open(image_path) as opened:
         view_image = _prepare_view_image(
             opened.convert("RGB"),
@@ -1451,26 +1598,6 @@ def build_prediction_visualization_images(
         "model_view": view_image,
         "heatmap_overlay": overlay,
         "occlusion_overlay": overlay,
-    }
-
-
-def _error_row(image_path: Path, *, resolved_adapter_dir: Path, error: Exception) -> dict[str, Any]:
-    return {
-        "image_name": image_path.name,
-        "image_path": str(image_path),
-        "adapter_dir": str(resolved_adapter_dir),
-        "status": "error",
-        "predicted_class": None,
-        "predicted_index": None,
-        "confidence": 0.0,
-        "is_ood": None,
-        "score_method": None,
-        "primary_score": None,
-        "decision_threshold": None,
-        "calibration_version": None,
-        "ood_analysis": None,
-        "raw_payload": None,
-        "error": str(error),
     }
 
 
@@ -1493,26 +1620,26 @@ def load_adapter_summary(
     )
     crop_key = _resolve_crop_name(crop_name, adapter_dir=resolved_dir)
     meta = _read_adapter_meta(resolved_dir)
-    meta_summary = _summary_from_meta(meta)
-    class_to_idx = dict(meta.get("class_to_idx", {}))
-    summary = {
+    class_names = meta.class_names
+    return {
+        # The resolved crop wins over metadata, which may not record one.
         "crop_name": crop_key,
-        "part_name": str(meta.get("part_name", "") or ""),
-        "model_name": str(dict(meta.get("backbone", {})).get("model_name", "")),
-        "engine": str(meta.get("engine", "continual_sd_lora")),
-        "schema_version": str(meta.get("schema_version", "v6")),
+        "part_name": meta.part_name if meta.part_name.strip() else "unspecified",
+        "model_name": meta.backbone_model_name,
+        "engine": meta.engine,
+        "schema_version": meta.schema_version,
         "is_trained": True,
-        "num_classes": len(class_to_idx),
-        "class_to_idx": {str(k): int(v) for k, v in class_to_idx.items()},
-        "ood_calibration_version": int(dict(meta.get("ood_calibration", {})).get("version", 0)),
+        "num_classes": len(meta.class_to_idx),
+        "class_to_idx": dict(meta.class_to_idx),
+        "ood_calibration_version": meta.ood_calibration_version,
+        "backbone_model_name": meta.backbone_model_name,
+        "class_names": class_names,
+        "class_count": len(class_names),
+        "fusion": dict(meta.fusion),
+        "target_modules_resolved": list(meta.target_modules_resolved),
+        "adapter_runtime": dict(meta.adapter_runtime),
+        "resolved_adapter_dir": str(resolved_dir),
     }
-    summary.update(meta_summary)
-    # Keep resolved crop/part values authoritative when metadata is missing.
-    summary["crop_name"] = crop_key
-    if not str(summary.get("part_name") or "").strip():
-        summary["part_name"] = "unspecified"
-    summary["resolved_adapter_dir"] = str(resolved_dir)
-    return summary
 
 
 def predict_single_image(
@@ -1607,7 +1734,7 @@ def predict_image_folder(
             )
             row["error"] = ""
         except (OSError, UnidentifiedImageError, ValueError, RuntimeError) as exc:
-            row = _error_row(image_path, resolved_adapter_dir=resolved_dir, error=exc)
+            row = PredictionRow.failed(image_path, resolved_adapter_dir=resolved_dir, error=exc).to_dict()
         rows.append(row)
     return rows
 
