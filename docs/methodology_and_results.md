@@ -236,6 +236,10 @@ manifest records `production_ready: false`. Source:
   `scripts/posthoc_linear_probe.py`), but no result from it is recorded here.
 - **Not reproducible from public data.** Training images are private and DINOv3 is gated; the evidence can be
   inspected and cross-checked but not regenerated from this repository alone.
+- **Hub weights are not pinned.** DINOv3, SAM3 and BioCLIP are loaded by model id without a `revision`
+  (`aads/training/continual_sd_lora.py`, `aads/router/vlm_stages.py`, `aads/router/prototype_bank.py`), and the
+  revisions used for the released runs were not recorded. A later upload under the same id would change backbone,
+  router and embedding outputs.
 
 ## References
 
