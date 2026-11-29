@@ -6,6 +6,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from aads.shared.fields import (
+    bool_field,
+    dict_field,
+    float_field,
+    float_map_field,
+    int_field,
+    optional_field,
+    optional_str_field,
+    optional_str_list_field,
+    str_field,
+    str_list_field,
+    text_field,
+)
+
 
 def _coerce_image_size_triplet(payload: Any) -> tuple[int, int, int]:
     raw = tuple(int(value) for value in list(payload))
@@ -80,62 +94,25 @@ class OODAnalysis:
     @classmethod
     def from_dict(cls, payload: dict[str, Any] | None) -> OODAnalysis:
         data = dict(payload or {})
-        conformal_set_raw = data.get("conformal_set")
-        candidate_scores_raw = data.get("candidate_scores")
-        candidate_thresholds_raw = data.get("candidate_thresholds")
         return cls(
-            score_method=str(data.get("score_method", "ensemble") or "ensemble"),
-            primary_score=float(data.get("primary_score", 0.0)),
-            decision_threshold=float(data.get("decision_threshold", 0.0)),
-            is_ood=bool(data.get("is_ood", False)),
-            calibration_version=int(data.get("calibration_version", 0)),
-            candidate_scores=(
-                None
-                if not isinstance(candidate_scores_raw, dict)
-                else {str(key): float(value) for key, value in candidate_scores_raw.items()}
-            ),
-            candidate_thresholds=(
-                None
-                if not isinstance(candidate_thresholds_raw, dict)
-                else {str(key): float(value) for key, value in candidate_thresholds_raw.items()}
-            ),
-            mahalanobis_z=(
-                None if data.get("mahalanobis_z") is None else float(data.get("mahalanobis_z", 0.0))
-            ),
-            energy_z=None if data.get("energy_z") is None else float(data.get("energy_z", 0.0)),
-            knn_distance=(
-                None if data.get("knn_distance") is None else float(data.get("knn_distance", 0.0))
-            ),
-            radial_beta=(
-                None if data.get("radial_beta") is None else float(data.get("radial_beta", 0.0))
-            ),
-            sure_semantic_score=(
-                None if data.get("sure_semantic_score") is None
-                else float(data.get("sure_semantic_score", 0.0))
-            ),
-            sure_confidence_score=(
-                None if data.get("sure_confidence_score") is None
-                else float(data.get("sure_confidence_score", 0.0))
-            ),
-            sure_semantic_ood=(
-                None if data.get("sure_semantic_ood") is None
-                else bool(data.get("sure_semantic_ood", False))
-            ),
-            sure_confidence_reject=(
-                None if data.get("sure_confidence_reject") is None
-                else bool(data.get("sure_confidence_reject", False))
-            ),
-            conformal_set=(
-                None if conformal_set_raw is None else [str(c) for c in conformal_set_raw]
-            ),
-            conformal_coverage=(
-                None if data.get("conformal_coverage") is None
-                else float(data.get("conformal_coverage", 0.0))
-            ),
-            conformal_set_size=(
-                None if data.get("conformal_set_size") is None
-                else int(data.get("conformal_set_size", 0))
-            ),
+            score_method=text_field(data, "score_method", "ensemble"),
+            primary_score=float_field(data, "primary_score"),
+            decision_threshold=float_field(data, "decision_threshold"),
+            is_ood=bool_field(data, "is_ood", False),
+            calibration_version=int_field(data, "calibration_version"),
+            candidate_scores=float_map_field(data, "candidate_scores"),
+            candidate_thresholds=float_map_field(data, "candidate_thresholds"),
+            mahalanobis_z=optional_field(data, "mahalanobis_z", float),
+            energy_z=optional_field(data, "energy_z", float),
+            knn_distance=optional_field(data, "knn_distance", float),
+            radial_beta=optional_field(data, "radial_beta", float),
+            sure_semantic_score=optional_field(data, "sure_semantic_score", float),
+            sure_confidence_score=optional_field(data, "sure_confidence_score", float),
+            sure_semantic_ood=optional_field(data, "sure_semantic_ood", bool),
+            sure_confidence_reject=optional_field(data, "sure_confidence_reject", bool),
+            conformal_set=optional_str_list_field(data, "conformal_set"),
+            conformal_coverage=optional_field(data, "conformal_coverage", float),
+            conformal_set_size=optional_field(data, "conformal_set_size", int),
         )
 
 
@@ -155,10 +132,9 @@ class RouterRequestOptions:
     @classmethod
     def from_dict(cls, payload: dict[str, Any] | None) -> RouterRequestOptions:
         data = dict(payload or {})
-        max_detections = data.get("max_detections")
         return cls(
-            confidence_threshold=float(data.get("confidence_threshold", 0.0)),
-            max_detections=None if max_detections is None else int(max_detections),
+            confidence_threshold=float_field(data, "confidence_threshold"),
+            max_detections=optional_field(data, "max_detections", int),
         )
 
 
@@ -383,21 +359,16 @@ class InputGuardAnalysis:
     @classmethod
     def from_dict(cls, payload: dict[str, Any] | None) -> InputGuardAnalysis:
         data = dict(payload or {})
-        debug_scores_raw = data.get("debug_scores")
         return cls(
-            enabled=bool(data.get("enabled", False)),
-            decision=str(data.get("decision", "disabled") or "disabled"),
-            is_plant_like=bool(data.get("is_plant_like", True)),
-            method=str(data.get("method", "disabled") or "disabled"),
-            plant_score=float(data.get("plant_score", 0.0)),
-            non_plant_score=float(data.get("non_plant_score", 0.0)),
-            margin=float(data.get("margin", 0.0)),
-            reason=str(data.get("reason", "") or ""),
-            debug_scores=(
-                None
-                if not isinstance(debug_scores_raw, dict)
-                else {str(key): float(value) for key, value in debug_scores_raw.items()}
-            ),
+            enabled=bool_field(data, "enabled", False),
+            decision=text_field(data, "decision", "disabled"),
+            is_plant_like=bool_field(data, "is_plant_like", True),
+            method=text_field(data, "method", "disabled"),
+            plant_score=float_field(data, "plant_score"),
+            non_plant_score=float_field(data, "non_plant_score"),
+            margin=float_field(data, "margin"),
+            reason=text_field(data, "reason", ""),
+            debug_scores=float_map_field(data, "debug_scores"),
         )
 
 
@@ -469,38 +440,22 @@ class InferenceResult:
     @classmethod
     def from_dict(cls, payload: dict[str, Any] | None) -> InferenceResult:
         data = dict(payload or {})
-        diagnosis_index = data.get("diagnosis_index")
-        conformal_set_raw = data.get("conformal_set")
         return cls(
-            status=str(data.get("status", "unknown")),
-            crop=data.get("crop"),
-            part=data.get("part"),
-            router_confidence=float(data.get("router_confidence", 0.0)),
-            diagnosis=data.get("diagnosis"),
-            diagnosis_index=None if diagnosis_index is None else int(diagnosis_index),
-            confidence=float(data.get("confidence", 0.0)),
-            message=str(data.get("message", "")),
-            ood_analysis=(
-                OODAnalysis.from_dict(data.get("ood_analysis"))
-                if data.get("ood_analysis") is not None
-                else None
-            ),
-            conformal_set=(
-                None if conformal_set_raw is None else [str(c) for c in conformal_set_raw]
-            ),
-            router=(
-                RouterAnalysisResult.from_dict(data.get("router"))
-                if data.get("router") is not None
-                else None
-            ),
-            input_guard=(
-                InputGuardAnalysis.from_dict(data.get("input_guard"))
-                if data.get("input_guard") is not None
-                else None
-            ),
-            selected_adapter=data.get("selected_adapter"),
-            final_decision=str(data.get("final_decision", "")),
-            reason_code=str(data.get("reason_code", "")),
+            status=str_field(data, "status", "unknown"),
+            crop=optional_str_field(data, "crop"),
+            part=optional_str_field(data, "part"),
+            router_confidence=float_field(data, "router_confidence"),
+            diagnosis=optional_str_field(data, "diagnosis"),
+            diagnosis_index=optional_field(data, "diagnosis_index", int),
+            confidence=float_field(data, "confidence"),
+            message=str_field(data, "message", ""),
+            ood_analysis=optional_field(data, "ood_analysis", OODAnalysis.from_dict),
+            conformal_set=optional_str_list_field(data, "conformal_set"),
+            router=optional_field(data, "router", RouterAnalysisResult.from_dict),
+            input_guard=optional_field(data, "input_guard", InputGuardAnalysis.from_dict),
+            selected_adapter=optional_str_field(data, "selected_adapter"),
+            final_decision=str_field(data, "final_decision", ""),
+            reason_code=str_field(data, "reason_code", ""),
         )
 
 
@@ -541,19 +496,19 @@ class AdapterMetadata:
     def from_dict(cls, payload: dict[str, Any] | None) -> AdapterMetadata:
         data = dict(payload or {})
         return cls(
-            schema_version=str(data.get("schema_version", "v6")),
-            engine=str(data.get("engine", "continual_sd_lora")),
-            crop_name=str(data.get("crop_name", "")),
-            part_name=str(data.get("part_name", "")),
-            trainer_config=dict(data.get("trainer_config", {})),
-            config_hash=str(data.get("config_hash", "")),
-            backbone=dict(data.get("backbone", {})),
-            fusion=dict(data.get("fusion", {})),
-            class_to_idx={str(k): int(v) for k, v in dict(data.get("class_to_idx", {})).items()},
-            ood_calibration=dict(data.get("ood_calibration", {})),
-            ood_state=dict(data.get("ood_state", {})),
-            target_modules_resolved=[str(item) for item in list(data.get("target_modules_resolved", []))],
-            adapter_runtime=dict(data.get("adapter_runtime", {})),
+            schema_version=str_field(data, "schema_version", "v6"),
+            engine=str_field(data, "engine", "continual_sd_lora"),
+            crop_name=str_field(data, "crop_name", ""),
+            part_name=str_field(data, "part_name", ""),
+            trainer_config=dict_field(data, "trainer_config"),
+            config_hash=str_field(data, "config_hash", ""),
+            backbone=dict_field(data, "backbone"),
+            fusion=dict_field(data, "fusion"),
+            class_to_idx={str(name): int(index) for name, index in dict_field(data, "class_to_idx").items()},
+            ood_calibration=dict_field(data, "ood_calibration"),
+            ood_state=dict_field(data, "ood_state"),
+            target_modules_resolved=str_list_field(data, "target_modules_resolved"),
+            adapter_runtime=dict_field(data, "adapter_runtime"),
         )
 
 
@@ -585,14 +540,13 @@ class CheckpointRecord:
     @classmethod
     def from_dict(cls, payload: dict[str, Any] | None) -> CheckpointRecord:
         data = dict(payload or {})
-        val_loss = data.get("val_loss")
         return cls(
-            name=str(data.get("name", "")),
-            path=Path(str(data.get("path", ""))),
-            created_at=str(data.get("created_at", "")),
-            global_step=int(data.get("global_step", 0)),
-            epoch=int(data.get("epoch", 0)),
-            reason=str(data.get("reason", "")),
-            is_best=bool(data.get("is_best", False)),
-            val_loss=None if val_loss is None else float(val_loss),
+            name=str_field(data, "name", ""),
+            path=Path(str_field(data, "path", "")),
+            created_at=str_field(data, "created_at", ""),
+            global_step=int_field(data, "global_step"),
+            epoch=int_field(data, "epoch"),
+            reason=str_field(data, "reason", ""),
+            is_best=bool_field(data, "is_best", False),
+            val_loss=optional_field(data, "val_loss", float),
         )
